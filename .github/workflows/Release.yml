@@ -231,19 +231,6 @@ jobs:
           TOKEN: ${{ secrets.OUTLANDS_MAVEN_TOKEN }}
         run: ./gradlew publish -PreleaseVersion="$VERSION" -Prelease -PoutlandsUsername=fg -PoutlandsToken="$TOKEN"
 
-      - name: Warm the download mirror
-        if: ${{ !inputs.dry_run }}
-        continue-on-error: true
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          set -uo pipefail
-          for suffix in '.jar' '-sources.jar' '-srg.jar' '-userdev.jar' '-installer.jar' '-mmc.zip'; do
-            url="https://nexus.jsdu.cn/repository/top/outlands/outlands/${VERSION}/outlands-${VERSION}${suffix}"
-            printf '%-95s %s\n' "outlands-${VERSION}${suffix}" \
-              "$(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' --max-time 300 --retry 2 "$url" || echo failed)"
-          done
-
       - name: Create or verify the release tag
         if: ${{ !inputs.dry_run }}
         env:
