@@ -51,6 +51,9 @@ commit_parsers = [
   { message = "^refactor", group = "<!-- 3 -->🚜 Refactor" },
   { message = "^test", group = "<!-- 4 -->🧪 Testing" },
   { message = "^chore", group = "<!-- 5 -->⚙️ Miscellaneous Tasks" },
+  # Merge mechanics and forward-port PRs are not user-facing changes. The underlying fix commits are already listed.
+  { message = "^Merge", skip = true },
+  { message = "^forward-port:", skip = true },
   # Not released on their own: they only describe how the tree is built or documented.
   { message = "^docs?", skip = true },
   { message = "^style", skip = true },

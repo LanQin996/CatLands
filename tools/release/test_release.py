@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from release import ReleaseError, normalize_r2_endpoint
+
 
 SCRIPT = Path(__file__).with_name("release.py")
 
@@ -105,6 +107,11 @@ class ReleaseValidationTests(unittest.TestCase):
         self.assertEqual(result["version"], "0.13.1")
         self.assertEqual(result["previous_tag"], "v0.13.0")
 
+    def test_first_release_uses_last_legacy_tag_for_changelog(self) -> None:
+        self.git("tag", "2026.12.12")
+        result = self.validate("main", "minor")
+        self.assertEqual(result["previous_tag"], "2026.12.12")
+
     def test_resume_rejects_skipped_version(self) -> None:
         self.git("tag", "v0.13.0")
         result = subprocess.run(
@@ -129,6 +136,25 @@ class ReleaseValidationTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("not the next expected version", result.stderr)
+
+    def test_r2_endpoint_normalization(self) -> None:
+        account_id = "0123456789abcdef0123456789abcdef"
+        self.assertEqual(
+            normalize_r2_endpoint(account_id),
+            f"https://{account_id}.r2.cloudflarestorage.com",
+        )
+        self.assertEqual(
+            normalize_r2_endpoint("abc.r2.cloudflarestorage.com"),
+            "https://abc.r2.cloudflarestorage.com",
+        )
+        self.assertEqual(
+            normalize_r2_endpoint(' "https://abc.r2.cloudflarestorage.com/" '),
+            "https://abc.r2.cloudflarestorage.com",
+        )
+        with self.assertRaises(ReleaseError):
+            normalize_r2_endpoint("https://updates.arcseekers.com")
+        with self.assertRaises(ReleaseError):
+            normalize_r2_endpoint("https://abc.r2.cloudflarestorage.com/outlands-manifest")
 
     def test_main_rejects_patch(self) -> None:
         self.git("tag", "v0.13.0")

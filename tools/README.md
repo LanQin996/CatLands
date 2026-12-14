@@ -120,10 +120,14 @@ python3 -m unittest discover -s tools/release -p 'test_*.py' -v
 python3 tools/release/release.py validate \
   --target-branch main --release-type minor --skip-maven
 
+# validate R2 endpoint, credentials and bucket access before a release
+python3 tools/release/release.py r2-check
+
 # render a version manifest from built artifacts
 python3 tools/release/release.py render-release --help
 ```
 
 R2 operations require `boto3` plus `R2_BUCKET`, `R2_ENDPOINT`, `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY`. `AWS_REGION` defaults to `auto`. CI uses the `outlands-manifest` bucket and maps the
-`AWS_ENDPOINT_URL` secret to `R2_ENDPOINT` for the script.
+`AWS_ENDPOINT_URL` secret to `R2_ENDPOINT` for the script. The endpoint may be a bare 32-character account ID, an
+S3 hostname, or the full HTTPS URL; the script normalizes all three forms.

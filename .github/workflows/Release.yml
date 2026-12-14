@@ -97,6 +97,16 @@ jobs:
             exit 1
           fi
           SHA=$(git rev-parse "origin/$TARGET_BRANCH")
+          if [ -n "$RESUME_VERSION" ]; then
+            RESUME_TAG="v${RESUME_VERSION#v}"
+            if TAG_COMMIT=$(git rev-parse --verify "refs/tags/$RESUME_TAG^{commit}" 2>/dev/null); then
+              SHA="$TAG_COMMIT"
+              if ! git merge-base --is-ancestor "$SHA" "origin/$TARGET_BRANCH"; then
+                echo "::error::$RESUME_TAG is not contained in $TARGET_BRANCH"
+                exit 1
+              fi
+            fi
+          fi
           args=(
             --target-branch "$TARGET_BRANCH"
             --sha "$SHA"
@@ -161,6 +171,17 @@ jobs:
             echo "::error::forward-port all maintenance fixes before releasing a new main-line version"
             exit 1
           fi
+
+      - name: Preserve release configuration
+        run: cp cliff.toml "$RUNNER_TEMP/outlands-cliff.toml"
+
+      - name: Install R2 client
+        if: ${{ !inputs.dry_run }}
+        run: python3 -m pip install --user boto3
+
+      - name: Validate R2 configuration
+        if: ${{ !inputs.dry_run }}
+        run: python3 tools/release/release.py r2-check
 
       - name: Checkout release commit
         if: ${{ !inputs.dry_run }}
@@ -260,7 +281,7 @@ jobs:
         uses: orhun/git-cliff-action@v4
         with:
           version: v2.14.2
-          config: cliff.toml
+          config: ${{ runner.temp }}/outlands-cliff.toml
           args: '${{ steps.version.outputs.previous_tag }}..${{ steps.version.outputs.sha }} --tag ${{ steps.version.outputs.tag }}'
         env:
           OUTPUT: build/release/changelog.md
@@ -286,10 +307,6 @@ jobs:
             --mmc-zip "projects/outlands/build/libs/outlands-$VERSION-mmc.zip" \
             --changelog build/release/changelog.md \
             --output-dir build/release/metadata
-
-      - name: Install R2 client
-        if: ${{ !inputs.dry_run }}
-        run: python3 -m pip install --user boto3
 
       - name: Upload immutable release metadata
         if: ${{ !inputs.dry_run }}

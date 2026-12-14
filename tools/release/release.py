@@ -23,6 +23,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 from semver import Version, next_prerelease, next_stable, parse_release_tag, parse_stage
 
@@ -155,16 +156,24 @@ def is_ancestor(ancestor: str, descendant: str) -> bool:
 
 
 def previous_release_tag(sha: str, current_tag: str, branch: str) -> str:
-    candidates: list[Version] = []
     line = parse_branch(branch)[1]
-    for version in new_style_tags(sha):
-        if version.tag == current_tag:
+    new_candidates: list[Version] = []
+    legacy_candidates: list[str] = []
+    tags = git_text("tag", "--merged", sha, "--sort=-creatordate").splitlines()
+    for tag in tags:
+        if tag == current_tag:
             continue
-        if line is not None and version.base[:2] != line:
-            continue
-        candidates.append(version)
-    if candidates:
-        return max(candidates).tag
+        version = parse_release_tag(tag)
+        if version is not None:
+            if line is None or version.base[:2] == line:
+                new_candidates.append(version)
+        elif line is None and re.fullmatch(r"\d{4}\.\d{2}\.\d{2}(?:-\d+)?", tag):
+            # The first SemVer release starts after the last CalVer release, not at the repository root.
+            legacy_candidates.append(tag)
+    if new_candidates:
+        return max(new_candidates).tag
+    if legacy_candidates:
+        return legacy_candidates[0]
     return git_text("rev-list", "--max-parents=0", sha).splitlines()[0]
 
 
@@ -426,20 +435,39 @@ def render_forge(args: argparse.Namespace) -> dict[str, Any]:
     return document
 
 
+def normalize_r2_endpoint(value: str | None) -> str:
+    endpoint = (value or "").strip().strip("\"'")
+    if not endpoint:
+        raise ReleaseError("R2_ENDPOINT or AWS_ENDPOINT_URL is not set")
+    if re.fullmatch(r"[0-9a-fA-F]{32}", endpoint):
+        endpoint = f"https://{endpoint}.r2.cloudflarestorage.com"
+    elif not endpoint.startswith(("http://", "https://")):
+        endpoint = "https://" + endpoint
+    parsed = urlparse(endpoint)
+    if (
+        parsed.scheme != "https"
+        or not re.fullmatch(r"[a-z0-9-]+\.r2\.cloudflarestorage\.com", parsed.hostname or "")
+        or parsed.path not in {"", "/"}
+        or parsed.params
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ReleaseError(
+            "R2 endpoint must be the S3 API URL https://<ACCOUNT_ID>.r2.cloudflarestorage.com; "
+            f"got {endpoint!r}"
+        )
+    return endpoint.rstrip("/")
+
+
 def r2_client():
     try:
         import boto3  # type: ignore
     except ImportError as error:
         raise ReleaseError("boto3 is required for R2 operations; install it with 'python3 -m pip install boto3'") from error
     bucket = os.environ.get("R2_BUCKET")
-    endpoint = os.environ.get("R2_ENDPOINT")
-    account_id = os.environ.get("R2_ACCOUNT_ID")
     if not bucket:
         raise ReleaseError("R2_BUCKET is not set")
-    if not endpoint and account_id:
-        endpoint = f"https://{account_id}.r2.cloudflarestorage.com"
-    if not endpoint:
-        raise ReleaseError("R2_ENDPOINT or R2_ACCOUNT_ID is not set")
+    endpoint = normalize_r2_endpoint(os.environ.get("R2_ENDPOINT") or os.environ.get("AWS_ENDPOINT_URL"))
     return boto3.client(
         "s3",
         endpoint_url=endpoint,
@@ -447,6 +475,12 @@ def r2_client():
         aws_access_key_id=os.environ.get("AWS_ACCESS_KEY_ID"),
         aws_secret_access_key=os.environ.get("AWS_SECRET_ACCESS_KEY"),
     ), bucket
+
+
+def r2_check(args: argparse.Namespace) -> None:
+    client, bucket = r2_client()
+    client.head_bucket(Bucket=bucket)
+    print(f"R2 bucket {bucket} is reachable")
 
 
 def r2_put(args: argparse.Namespace) -> None:
@@ -595,6 +629,9 @@ def build_parser() -> argparse.ArgumentParser:
     exists = sub.add_parser("r2-exists", help="check whether an R2 object exists")
     exists.add_argument("--key", required=True)
     exists.set_defaults(func=r2_exists)
+
+    check = sub.add_parser("r2-check", help="validate R2 endpoint, credentials and bucket access")
+    check.set_defaults(func=r2_check)
 
     cors = sub.add_parser("r2-set-cors", help="apply a bucket CORS configuration")
     cors.add_argument("--file", required=True)
