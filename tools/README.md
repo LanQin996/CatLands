@@ -106,3 +106,24 @@ and how many mods use each. It sizes the blast radius of changing how states are
 tools/scan-state-api.py                       # every Prism instance found
 tools/scan-state-api.py ~/.local/share/PrismLauncher/instances/SoS-TD
 ```
+
+## `release/`
+
+CI-only release tooling. The workflow is the only release entry point; these scripts allocate SemVer versions,
+validate branch/tag policy, render R2 metadata and upload objects.
+
+```bash
+# run the unit/integration tests
+python3 -m unittest discover -s tools/release -p 'test_*.py' -v
+
+# inspect the next main-line release without touching remote state
+python3 tools/release/release.py validate \
+  --target-branch main --release-type minor --skip-maven
+
+# render a version manifest from built artifacts
+python3 tools/release/release.py render-release --help
+```
+
+R2 operations require `boto3` plus `R2_BUCKET`, `R2_ENDPOINT`, `AWS_ACCESS_KEY_ID` and
+`AWS_SECRET_ACCESS_KEY`. `AWS_REGION` defaults to `auto`. CI uses the `outlands-manifest` bucket and maps the
+`AWS_ENDPOINT_URL` secret to `R2_ENDPOINT` for the script.

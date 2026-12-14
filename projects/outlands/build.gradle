@@ -718,7 +718,7 @@ tasks.register('createMMCPack', CreateMMCPackTask) {
     // a release pack points at the maven URL instead), so the flag - not the version string - decides this.
     def releaseBuild = project.hasProperty('release')
     isRelease = releaseBuild
-    outputZip = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}${releaseBuild ? '' : '-local'}.zip")
+    outputZip = layout.buildDirectory.file("libs/${base.archivesName.get()}-${project.version}${releaseBuild ? '-mmc' : '-local'}.zip")
 }
 
 tasks.named('assemble') { dependsOn 'createMMCPack' }
