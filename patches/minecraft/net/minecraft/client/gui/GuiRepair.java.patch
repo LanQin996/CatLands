@@ -1,0 +1,33 @@
+--- before/net/minecraft/client/gui/GuiRepair.java
++++ after/net/minecraft/client/gui/GuiRepair.java
+@@ -18,12 +18,13 @@
+ import net.minecraft.util.NonNullList;
+ import net.minecraft.util.ResourceLocation;
+ import net.minecraft.world.World;
++import net.minecraftforge.client.input.TextInput;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
+ import org.lwjgl.input.Keyboard;
+ 
+ @SideOnly(Side.CLIENT)
+-public class GuiRepair extends GuiContainer implements IContainerListener
++public class GuiRepair extends GuiContainer implements IContainerListener, TextInput.Listener
+ {
+     private static final ResourceLocation ANVIL_RESOURCE = new ResourceLocation("textures/gui/container/anvil.png");
+     private final ContainerRepair anvil;
+@@ -123,6 +124,15 @@
+         else
+         {
+             super.keyTyped(typedChar, keyCode);
++        }
++    }
++
++    @Override
++    public void onCommittedText(String text)
++    {
++        if (this.nameField != null && this.nameField.getVisible() && this.nameField.isFocused())
++        {
++            this.renameItem();
+         }
+     }
+ 

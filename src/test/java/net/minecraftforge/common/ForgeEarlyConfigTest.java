@@ -107,6 +107,28 @@ class ForgeEarlyConfigTest {
     }
 
     @Test
+    void imeIsNotEnabledForEveryGuiByDefault(@TempDir Path root) throws IOException {
+        Path dir = configDir(root);
+        ForgeEarlyConfig.loadEarly(dir.toFile());
+
+        assertFalse(ForgeEarlyConfig.imeAvailableInGui);
+        assertFalse(prop(ForgeConfig.get(dir.toFile()), "early", "imeAvailableInGui").getBoolean());
+    }
+
+    @Test
+    void imeCanStillBeEnabledForEveryGuiExplicitly(@TempDir Path root) throws IOException {
+        Path dir = configDir(root);
+        ForgeEarlyConfig.loadEarly(dir.toFile());
+        Configuration cfg = ForgeConfig.get(dir.toFile());
+
+        prop(cfg, "early", "imeAvailableInGui").setValue("true");
+        ForgeEarlyConfig.sync(cfg, true);
+
+        assertTrue(ForgeEarlyConfig.imeAvailableInGui);
+        assertTrue(prop(cfg, "early", "imeAvailableInGui").getBoolean());
+    }
+
+    @Test
     void backendAndCacheSettingsReloadFromForgeConfig(@TempDir Path root) throws IOException {
         Path dir = configDir(root);
         ForgeEarlyConfig.loadEarly(dir.toFile());

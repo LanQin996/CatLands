@@ -124,8 +124,8 @@ public class ForgeClientHandler
         }
 
         IMEHandler.setIME(gui != null &&
-                (ForgeEarlyConfig.imeAvailableInGui || gui instanceof GuiScreenBook || gui instanceof GuiEditSign
-                        || guiInWhiteList(gui)));
+                (ForgeEarlyConfig.imeAvailableInGui || (gui instanceof GuiScreenBook book && book.isBookEditable())
+                        || gui instanceof GuiEditSign || guiInWhiteList(gui)));
     }
 
     @SubscribeEvent

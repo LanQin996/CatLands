@@ -19,23 +19,22 @@ import java.io.IOException;
 /** Owns the game window's text input session and routes committed text to the active GUI. */
 public final class TextFieldHandler {
 
-    private static GuiTextField focusedTextInput;
-    private static boolean screenWantsTextInput;
-    private static boolean forcedTextInput;
-    private static boolean mouseGrabbed;
+    private static volatile GuiTextField focusedTextInput;
+    private static volatile boolean screenWantsTextInput;
+    private static volatile boolean forcedTextInput;
     private static WindowsImeFocus windowsImeFocus;
 
     private TextFieldHandler() {}
 
     private static void updateSession() {
-        final boolean wanted = forcedTextInput || screenWantsTextInput || focusedTextInput != null;
+        final boolean wanted = forcedTextInput || screenWantsTextInput || isUsableFocusedTextField(focusedTextInput);
         final boolean blockingEnabled = ForgeModContainer.inputMethodBlockingEnabled;
         MainThread.runOnMainThread(() -> {
             final long window = Display.getWindow();
             if (window == 0L) {
                 return;
             }
-            final boolean suppressWindowsIme = !wanted && mouseGrabbed && blockingEnabled
+            final boolean suppressWindowsIme = !wanted && blockingEnabled
                 && Platform.get() == Platform.WINDOWS && "windows".equals(SDLVideo.SDL_GetCurrentVideoDriver());
             if (!suppressWindowsIme) {
                 restoreWindowsIme();
@@ -52,9 +51,9 @@ public final class TextFieldHandler {
             if (suppressWindowsIme && windowsImeFocus == null) {
                 try {
                     windowsImeFocus = WindowsImeFocus.suppress(window);
-                    FMLLog.log.debug("Associated an empty TSF document with the grabbed game window");
+                    FMLLog.log.debug("Associated an empty TSF document with the game window");
                 } catch (RuntimeException | LinkageError failure) {
-                    FMLLog.log.warn("Could not suppress Windows IME composition in the grabbed game window", failure);
+                    FMLLog.log.warn("Could not suppress Windows IME composition in the game window", failure);
                 }
             }
         });
@@ -62,7 +61,6 @@ public final class TextFieldHandler {
 
     /** Applies a successful mouse grab change on the window thread and clears text state when gameplay starts. */
     public static void onMouseGrabChanged(boolean grabbed) {
-        mouseGrabbed = grabbed;
         if (grabbed) {
             resetTextInput();
         } else {
@@ -72,7 +70,6 @@ public final class TextFieldHandler {
 
     /** Restores the Win32 input association on the window thread before SDL destroys the window. */
     public static void onWindowDestroy() {
-        mouseGrabbed = false;
         restoreWindowsIme();
     }
 
@@ -129,6 +126,21 @@ public final class TextFieldHandler {
         updateSession();
     }
 
+    /** Releases the field only if it still owns focus, so a late blur cannot clear a newer field. */
+    public static void clearFocusedTextField(GuiTextField textField) {
+        if (focusedTextInput == textField) {
+            setFocusedTextField(null);
+        }
+    }
+
+    private static boolean isUsableFocusedTextField(GuiTextField field) {
+        if (field == null || !field.isFocused() || !field.getVisible()) {
+            return false;
+        }
+        final Minecraft mc = Minecraft.getMinecraft();
+        return mc != null && mc.currentScreen != null;
+    }
+
     /** Drops the input method's unfinished composition, both our copy and the one the input method owns. */
     public static void discardComposition() {
         ImeComposition.clear();
@@ -147,6 +159,9 @@ public final class TextFieldHandler {
 
     /** True while a drawn text field owns text input, which also means it owns the IME candidate window anchor. */
     public static boolean hasFocusedTextField() {
+        if (focusedTextInput != null && !isUsableFocusedTextField(focusedTextInput)) {
+            setFocusedTextField(null);
+        }
         return focusedTextInput != null;
     }
 
@@ -176,7 +191,7 @@ public final class TextFieldHandler {
         }
 
         final GuiTextField field = focusedTextInput;
-        if (field != null && field.getVisible() && field.isFocused()) {
+        if (isUsableFocusedTextField(field)) {
             final Minecraft mc = Minecraft.getMinecraft();
             if (mc != null && mc.currentScreen != null) {
                 org.lwjgl.input.Keyboard.addCommittedText(filtered, field, mc.currentScreen);
@@ -209,7 +224,7 @@ public final class TextFieldHandler {
     public static boolean handleCommittedText(GuiScreen screen) {
         if (!org.lwjgl.input.Keyboard.isCommittedTextEvent()) return false;
         GuiTextField field = org.lwjgl.input.Keyboard.getCommittedTextTarget(screen);
-        if (field != null && field == focusedTextInput && field.isFocused() && field.getVisible()
+        if (field != null && field == focusedTextInput && isUsableFocusedTextField(field)
             && Minecraft.getMinecraft().currentScreen == screen) {
             String text = String.valueOf(org.lwjgl.input.Keyboard.getEventCharacter());
             field.writeText(text);

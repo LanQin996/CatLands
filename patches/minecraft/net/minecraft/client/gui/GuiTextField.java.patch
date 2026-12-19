@@ -110,7 +110,7 @@
      public boolean getEnableBackgroundDrawing()
      {
          return this.enableBackgroundDrawing;
-@@ -625,12 +664,22 @@
+@@ -625,12 +664,23 @@
  
      public void setFocused(boolean isFocusedIn)
      {
@@ -122,19 +122,20 @@
          }
  
          this.isFocused = isFocusedIn;
-+        // The session follows the focus itself (TextFieldHandler derives it from this field), so no counting
-+        // or pairing is needed here.
-+        // Only a focus gain is reported: GuiTextField.setFocused is called back and forth by
-+        // GuiScreen.setFocused on every frame, and un-focusing here would clear the field that is still the one
-+        // being typed into. Whether a field may receive text is decided from isFocused()/getVisible() instead.
++        // Focus gains open the session; a blur releases it only if this field still owns the session. A late
++        // blur from an older field must not clear the newer field that already took focus.
 +        if (isFocusedIn)
 +        {
 +            TextFieldHandler.setFocusedTextField(this);
 +        }
++        else
++        {
++            TextFieldHandler.clearFocusedTextField(this);
++        }
  
          if (Minecraft.getMinecraft().currentScreen != null)
          {
-@@ -700,6 +749,18 @@
+@@ -700,6 +750,18 @@
              }
  
              this.lineScrollOffset = MathHelper.clamp(this.lineScrollOffset, 0, i);

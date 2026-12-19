@@ -59,7 +59,7 @@ public final class ForgeEarlyConfig
 
     public static String linuxVideoDriver = "auto";
 
-    public static boolean imeAvailableInGui = true;
+    public static boolean imeAvailableInGui = false;
 
     public static boolean inputInvertWheel = false;
     public static double inputScrollSpeed = 1.0D;
@@ -236,14 +236,13 @@ public final class ForgeEarlyConfig
         linuxVideoDriver = p.getString();
         order.add(p.getName());
 
-        p = cfg.get(CATEGORY, "imeAvailableInGui", true, comment(
+        p = cfg.get(CATEGORY, "imeAvailableInGui", false, comment(
                 "Keep SDL's text input session open whenever a GUI screen is open, instead of only while a text field",
-                "has focus. SDL detaches the operating system's input method from the window while text input is off, so",
-                "with this disabled the input method cannot be switched to (Ctrl+Space) until a text field takes focus.",
-                "Only text fields consume the committed text; an open screen without a focused field just keeps the",
-                "input method switchable."));
+                "has focus. This is a compatibility escape hatch for modded screens with custom text widgets: an open",
+                "session also lets the operating system's input method consume keys on GUIs that do not accept text.",
+                "Leave this disabled for on-demand blocking; Ctrl+Space can still open the session on a specific screen."));
         p.setLanguageKey("forge.configgui.early." + p.getName());
-        imeAvailableInGui = p.getBoolean(true);
+        imeAvailableInGui = p.getBoolean(false);
         order.add(p.getName());
 
         p = cfg.get(CATEGORY, "inputInvertWheel", false,

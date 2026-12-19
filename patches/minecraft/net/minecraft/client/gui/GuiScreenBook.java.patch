@@ -8,3 +8,15 @@
                  this.bookTotalPages = 1;
              }
          }
+@@ -79,6 +80,11 @@
+             this.bookPages.appendTag(new NBTTagString(""));
+             this.bookTotalPages = 1;
+         }
++    }
++
++    public boolean isBookEditable()
++    {
++        return this.bookIsUnsigned;
+     }
+ 
+     @Override
