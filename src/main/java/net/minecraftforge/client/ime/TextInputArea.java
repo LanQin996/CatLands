@@ -23,7 +23,7 @@ public final class TextInputArea {
     private static int lastCursor;
 
     public static void update(GuiTextField field, boolean background) {
-        if (field == null || !field.getVisible() || !Display.isCreated()) {
+        if (field == null || !field.getVisible() || !field.isEnabled() || !Display.isCreated()) {
             return;
         }
 

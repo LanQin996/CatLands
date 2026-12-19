@@ -49,6 +49,15 @@
          boolean flag = mouseX >= this.x
                         && mouseX < this.x + this.width
                         && mouseY >= this.y
+@@ -442,7 +455,7 @@
+ 
+         if (this.canLoseFocus)
+         {
+-            this.setFocused(flag);
++            this.setFocused(flag && this.isEnabled);
+         }
+ 
+         if (this.isFocused && flag && mouseButton == 0)
 @@ -466,6 +479,7 @@
  
      public void drawTextBox()
@@ -135,7 +144,26 @@
  
          if (Minecraft.getMinecraft().currentScreen != null)
          {
-@@ -700,6 +750,18 @@
+@@ -643,9 +693,18 @@
+         return this.isFocused;
+     }
+ 
++    public boolean isEnabled()
++    {
++        return this.isEnabled;
++    }
++
+     public void setEnabled(boolean enabled)
+     {
+         this.isEnabled = enabled;
++        if (!enabled)
++        {
++            TextFieldHandler.clearFocusedTextField(this);
++        }
+     }
+ 
+     public int getSelectionEnd()
+@@ -700,6 +759,18 @@
              }
  
              this.lineScrollOffset = MathHelper.clamp(this.lineScrollOffset, 0, i);

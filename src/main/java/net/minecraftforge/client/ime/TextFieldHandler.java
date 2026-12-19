@@ -134,7 +134,7 @@ public final class TextFieldHandler {
     }
 
     private static boolean isUsableFocusedTextField(GuiTextField field) {
-        if (field == null || !field.isFocused() || !field.getVisible()) {
+        if (field == null || !field.isFocused() || !field.getVisible() || !field.isEnabled()) {
             return false;
         }
         final Minecraft mc = Minecraft.getMinecraft();
@@ -191,6 +191,9 @@ public final class TextFieldHandler {
         }
 
         final GuiTextField field = focusedTextInput;
+        if (field != null && field.isFocused() && field.getVisible() && !field.isEnabled()) {
+            return;
+        }
         if (isUsableFocusedTextField(field)) {
             final Minecraft mc = Minecraft.getMinecraft();
             if (mc != null && mc.currentScreen != null) {
