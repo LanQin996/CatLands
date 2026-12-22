@@ -76,6 +76,7 @@ def mcpToSrg = tasks.register('mcpToSrgMappings') {
 
 
 repositories {
+    gradle.ext.catlandsRepository(delegate)
     mavenLocal()
     mavenCentral()
     maven {

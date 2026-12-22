@@ -1,5 +1,7 @@
 pluginManagement {
+    settings.apply from: new File(settingsDir, 'bootstrap/repositories.gradle')
     repositories {
+        gradle.ext.catlandsRepository(delegate)
         maven {
             name = 'Outlands'
             url = 'https://maven.outlands.top/releases/'

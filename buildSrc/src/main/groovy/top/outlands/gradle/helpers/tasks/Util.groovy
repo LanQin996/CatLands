@@ -48,7 +48,7 @@ class Util {
 		return ret
 	}
 	
-	static def getArtifacts(Configuration config, boolean classifiers) {
+	static def getArtifacts(Configuration config, boolean classifiers, String mirror = MIRROR_MAVEN_URL, boolean offline = false) {
 		def ret = [:]
 		config.resolvedConfiguration.resolvedArtifacts.each {
 			def art = [
@@ -66,7 +66,7 @@ class Util {
 				filename += "-${art.classifier}"
 			filename += ".${art.extension}"
 			def path = "${folder}${filename}"
-			def url = getNativeURL(path, filename)
+			def url = getNativeURL(path, filename, mirror, offline)
 			//TODO remove when Mojang launcher is updated
 			if (!classifiers && art.classifier != null) { 
 				// Mojang launcher doesn't currently support classifiers, so... move it to part of the version, and force the extension to 'jar'
@@ -100,7 +100,7 @@ class Util {
 	 * name). A resolved artifact whose classifier has no rule is a packaging bug, not a file to skip: the launcher
 	 * would install everything except that one jar, and the failure would land on a player.
 	 */
-	static def getLWJGLNatives(nativeConfig) {
+	static def getLWJGLNatives(nativeConfig, String mirror = MIRROR_MAVEN_URL, boolean offline = false) {
 		def ret = [:]
 		nativeConfig.resolvedConfiguration.resolvedArtifacts.each { art ->
 			def classifier = art.classifier
@@ -112,7 +112,7 @@ class Util {
 			def version = art.moduleVersion.id.version
 			def extension = art.extension
 			def path = "${group.replace('.', '/')}/${name}/${version}/${name}-${version}-${classifier}.${extension}"
-			def url = getNativeURL(path, "${name}-${version}-${classifier}.${extension}")
+			def url = getNativeURL(path, "${name}-${version}-${classifier}.${extension}", mirror, offline)
 			ret[(group + ":" + name + ":" + classifier).toString()] = [
 					name     : "${group}:${name}:${version}:${classifier}" + (extension == 'jar' ? '' : "@${extension}"),
 					downloads: [
@@ -135,46 +135,37 @@ class Util {
 	/** Mojang's own library host, the only place a handful of vanilla artifacts exist. */
 	static final String MOJANG_MAVEN_URL = 'https://libraries.minecraft.net/'
 
-	/**
-	 * The mirror behind {@code repo.cleanroommc.com} (Aliyun-accelerated), hit directly so launchers do not have to
-	 * follow the 307 that {@code repo.cleanroommc.com} answers with. It carries forge, mcp_config, cleanroom's own
-	 * artifacts and {@code maven.outlands.top}, i.e. everything that is neither central nor Mojang's.
-	 */
+	/** The existing release-pack URL. Publishing destinations are configured separately. */
 	static final String MIRROR_MAVEN_URL = 'https://nexus.jsdu.cn/repository/'
 
-	/**
-	 * Where the launcher-facing JSON (version.json, install_profile.json, the MMC pack) points players at, in
-	 * probing order: central -> Aliyun, Mojang's -> its own host, everything else -> the mirror. The three hosts
-	 * after the mirror are only reached for artifacts the mirror does not carry, so a broken mirror degrades into
-	 * the previous behaviour instead of breaking the pack.
-	 */
+	/** Fallback hosts for launcher metadata that supports just one URL per file. */
 	static final List<String> LAUNCHER_REPOSITORIES = [
 			CENTRAL_MAVEN_URL,
 			MOJANG_MAVEN_URL,
-			MIRROR_MAVEN_URL,
 			'https://maven.outlands.top/releases/',
 			'https://maven.minecraftforge.net/',
 			'https://repo.cleanroommc.com/releases/',
 			'https://maven.arcseekers.com/releases/',
 	]
 
-	/** path -> the base url that answered for it, so one build probes each artifact once. */
-	private static final Map<String, String> nativeUrls = [:]
+	static String origin(String path) {
+		if (path.startsWith('top/outlands/') || path.startsWith('org/ow2/asm/asm-deprecated/'))
+			return 'https://maven.outlands.top/releases/'
+		if (path.startsWith('lzma/lzma/') || path.startsWith('java3d/vecmath/'))
+			return MOJANG_MAVEN_URL
+		return 'https://repo.maven.apache.org/maven2/'
+	}
 
-	static def getNativeURL(path, filename) {
-		String known = nativeUrls.get(path)
-		if (known != null) return known + path
-		for (String base : LAUNCHER_REPOSITORIES) {
-			if (checkExists(base + path)) {
-				nativeUrls.put(path, base)
-				return base + path
-			}
+	static String getNativeURL(String path, String filename, String mirror = MIRROR_MAVEN_URL, boolean offline = false) {
+		def hosts = ([mirror, origin(path)] + LAUNCHER_REPOSITORIES).findAll().unique()
+		for (String base : hosts) {
+			if (offline || checkExists(base + path)) return base + path
 		}
 		throw new GradleException("Can't find " + filename + " from defined repositories.\n"
 				+ "Please check and make sure all repositories are setup properly.\n"
 				+ "At: top.outlands.gradle.helpers.tasks.Util#getNativeURL(String, String)\n"
 				+ "Current defined repositories: (Sort by order)\n"
-				+ String.join("\n" , LAUNCHER_REPOSITORIES) as String)
+				+ String.join("\n", hosts) as String)
 	}
 
 	/**
@@ -283,25 +274,18 @@ class Util {
 	}
 	
 	private static boolean checkExists(String url) {
-		// The mirror occasionally drops a connection instead of answering (SSL EOF), which would silently move the
-		// artifact to a fallback host - so a transport failure is retried once. A 404 is an answer and not retried.
-		for (int attempt = 0; attempt < 2; attempt++) {
-			try {
-				def code = new URI(url).toURL().openConnection().with {
-					requestMethod = 'HEAD'
-					connectTimeout = 15_000
-					readTimeout = 30_000
-					connect()
-					responseCode
-				}
-				return code == 200
-			} catch (Exception e) {
-				if (e.toString().contains('unable to find valid certification path to requested target'))
-					throw new RuntimeException('Failed to connect to ' + url + ': Missing certificate root authority, try updating java')
-			}
+		HttpURLConnection connection = null
+		try {
+			connection = new URI(url).toURL().openConnection()
+			connection.requestMethod = 'HEAD'
+			connection.connectTimeout = 2500
+			connection.readTimeout = 4000
+			return connection.responseCode == 200
+		} catch (IOException ignored) {
+			return false
+		} finally {
+			connection?.disconnect()
 		}
-		// Not there, as far as this host is concerned: let the caller try the next one.
-		return false
 	}
 
 }

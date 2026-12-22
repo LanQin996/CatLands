@@ -1,5 +1,6 @@
 buildscript {
     repositories {
+        gradle.ext.catlandsRepository(delegate)
         mavenLocal()
         maven {
             name = "Outlands"

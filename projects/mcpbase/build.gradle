@@ -21,6 +21,7 @@ apply plugin: 'java-base'
 import top.outlands.gradle.helpers.ProjectConstants
 
 repositories {
+    gradle.ext.catlandsRepository(delegate)
     maven {
         name = 'Outlands'
         url = 'https://maven.outlands.top/releases/'
@@ -42,7 +43,8 @@ forgedev {
         mappingChannel = props.mapping_channel
         mappingVersion = props.mapping_version
 
-        // mcp_config is published to our own repository
+        // Keep ForgeDev's original resolver as the fallback for an uncached MCP version.
+        if (gradle.ext.catlandsMirrorUrl) repositories.add('catlands=' + gradle.ext.catlandsMirrorUrl)
         repositories.add('forge=https://maven.outlands.top/releases/')
 
         // forge_at.cfg uses SRG names (field_/func_/descriptors), so it has to be applied before the rename

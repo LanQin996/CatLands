@@ -1,4 +1,7 @@
+apply from: '../bootstrap/repositories.gradle'
+
 repositories {
+    gradle.ext.catlandsRepository(delegate)
     gradlePluginPortal()
     mavenCentral()
 }

@@ -19,15 +19,19 @@ def loaderCoords = "${project.group}:${base.archivesName.get()}:${project.versio
 tasks.register('installerArtifacts') {
     def installerCfg = configurations.installer
     def nativesCfg = configurations.lwjglNatives
+    def mirror = gradle.ext.catlandsMirrorUrl
+    def offline = gradle.startParameter.offline
+    inputs.property('catlandsMirror', mirror ?: '')
+    inputs.property('offline', offline)
     inputs.files(installerCfg, nativesCfg)
     def outputFile = layout.buildDirectory.file('installerArtifacts.json')
     outputs.file(outputFile)
 
     doLast {
         def result = [
-            artifacts   : Util.getArtifacts(installerCfg, true),
+            artifacts   : Util.getArtifacts(installerCfg, true, mirror, offline),
             // Each resolved artifact already carries its module and classifier, so no list is handed over here.
-            lwjglNatives: Util.getLWJGLNatives(nativesCfg)
+            lwjglNatives: Util.getLWJGLNatives(nativesCfg, mirror, offline)
         ]
         outputFile.get().asFile.text = new JsonBuilder(result).toPrettyString()
     }
