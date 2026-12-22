@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Configuration status="warn">
+    <Properties>
+        <Property name="clHeader">%catlands{[%d{HH:mm:ss}] [%t/}{CONTEXT}%catlands{%level}{LEVEL}%catlands{]}{CONTEXT}</Property>
+        <Property name="clBody">%catlands{%minecraftFormatting{%msg{nolookups}}}{MESSAGE}%n%xEx</Property>
+    </Properties>
     <Appenders>
         <TerminalConsole name="Console">
             <PatternLayout>
-                <LoggerNamePatternSelector defaultPattern="%highlightError{[%d{HH:mm:ss}] [%t/%level] [%logger]: %minecraftFormatting{%msg{nolookups}}%n%xEx}">
+                <LoggerNamePatternSelector defaultPattern="${clHeader} %catlands{[%logger]}{SOURCE}: ${clBody}">
                     <!-- don't include the full logger name for Mojang's logs since they use full class names and it's very verbose -->
-                    <PatternMatch key="net.minecraft." pattern="%highlightError{[%d{HH:mm:ss}] [%t/%level] [minecraft/%logger{1}]: %minecraftFormatting{%msg{nolookups}}%n%xEx}"/>
-                    <PatternMatch key="com.mojang." pattern="%highlightError{[%d{HH:mm:ss}] [%t/%level] [mojang/%logger{1}]: %minecraftFormatting{%msg{nolookups}}%n%xEx}"/>
+                    <PatternMatch key="net.minecraft." pattern="${clHeader} %catlands{[minecraft/%logger{1}]}{SOURCE}: ${clBody}"/>
+                    <PatternMatch key="com.mojang." pattern="${clHeader} %catlands{[mojang/%logger{1}]}{SOURCE}: ${clBody}"/>
                 </LoggerNamePatternSelector>
             </PatternLayout>
         </TerminalConsole>

@@ -17,6 +17,7 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] args) throws Throwable {
+        boolean colors = ConsoleStyle.initialize();
         // Preserve the active terminal code page. Windows pipes (IDE or server panel) usually
         // expect UTF-8, but JDK 25 otherwise inherits the system ANSI code page for PrintStream.
         if (System.console() == null && System.getProperty("os.name").startsWith("Windows")
@@ -35,19 +36,26 @@ public final class Main {
             return;
         }
         Path libraries = Paths.get("libraries").toAbsolutePath().normalize();
-        console.welcome(libraries.getParent());
         List<Path> files;
-        try (InputStream manifest = Main.class.getResourceAsStream("/catlands/libraries.tsv")) {
-            files = LibraryInstaller.install(libraries, manifest, LibraryInstaller::open, console);
-        } catch (IOException e) {
-            console.abort(e);
+        // Only change output modes until JLine takes over. Never create a second keyboard reader.
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        try (AutoCloseable output = windows && colors && System.console() != null ? new WindowsConsole() : null) {
+            console.welcome(libraries.getParent());
+            try (InputStream manifest = Main.class.getResourceAsStream("/catlands/libraries.tsv")) {
+                files = LibraryInstaller.install(libraries, manifest, LibraryInstaller::open, console);
+                console.complete();
+            } catch (IOException e) {
+                console.abort(e);
+                files = null;
+            }
+        }
+        if (files == null) {
             System.exit(1);
             return;
         }
         // Keep Foundation's generated overlay and its marker under the same validated root.
         System.setProperty("outlands.install.dir", libraries.toRealPath().toString());
         System.setProperty("outlands.install.verify", "deep");
-        console.complete();
         launch(files, args);
     }
 

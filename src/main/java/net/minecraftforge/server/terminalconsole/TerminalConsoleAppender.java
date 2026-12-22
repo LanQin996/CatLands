@@ -41,6 +41,7 @@ import org.apache.logging.log4j.util.PropertiesUtil;
 import org.jline.reader.LineReader;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
+import org.catlands.bootstrap.ConsoleStyle;
 
 /**
  * An {@link Appender} that uses the JLine 3.x {@link Terminal} to print messages
@@ -121,6 +122,7 @@ public class TerminalConsoleAppender extends AbstractAppender
      */
     public static final String ANSI_OVERRIDE_PROPERTY = PROPERTY_PREFIX + ".ansi";
     public static final Boolean ANSI_OVERRIDE = getOptionalBooleanProperty(ANSI_OVERRIDE_PROPERTY);
+    private static final boolean COLOR = ConsoleStyle.enabled(ANSI_OVERRIDE);
 
     /**
      * We grab the standard output {@link PrintStream} early, otherwise we
@@ -187,15 +189,14 @@ public class TerminalConsoleAppender extends AbstractAppender
      * Returns whether ANSI escapes codes should be written to the console
      * output.
      *
-     * <p>The return value is {@code true} by default if the JLine terminal
-     * is enabled and {@code false} otherwise. It may be overridden using
-     * the {@link TerminalConsoleAppender#ANSI_OVERRIDE_PROPERTY} system property.</p>
+     * <p>Use the same decision as the bootstrap, including IDEs and explicit overrides.
+     * JLine's presence alone does not imply color support (e.g. a dumb terminal).</p>
      *
      * @return true if ANSI escapes codes should be written to the console
      */
     public static boolean isAnsiSupported()
     {
-        return ANSI_OVERRIDE != null ? ANSI_OVERRIDE : terminal != null;
+        return COLOR;
     }
 
     /**

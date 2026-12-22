@@ -56,6 +56,7 @@ jobs:
           python - <<'PY'
           import hashlib
           import os
+          import re
           import shutil
           import subprocess
           import tempfile
@@ -80,6 +81,7 @@ jobs:
                   raise SystemExit('Missing runtime classpath')
               for attempt in (1, 2):
                   options = ['-Xmx2G', '-Djava.awt.headless=true']
+                  options.append('-Dcatlands.color=' + ('always' if attempt == 1 else 'never'))
                   if attempt == 2:
                       options += ['-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1',
                                   '-Dhttp.proxyHost=127.0.0.1', '-Dhttp.proxyPort=1']
@@ -88,24 +90,34 @@ jobs:
                                           text=True, encoding='utf-8', errors='replace', timeout=600)
                   print(result.stdout)
                   result.check_returncode()
+                  plain = re.sub(r'\x1b\[[0-9;]*m', '', result.stdout)
+                  if attempt == 1:
+                      for token in ('\x1b[1;96mCatLands', '\x1b[92m100%', '\x1b[93m[EULA]'):
+                          if token not in result.stdout:
+                              raise SystemExit('Missing console color: ' + repr(token))
+                  elif plain != result.stdout:
+                      raise SystemExit('ANSI output when color is disabled')
+                  for name in ('latest.log', 'debug.log'):
+                      if b'\x1b[' in (root / 'logs' / name).read_bytes():
+                          raise SystemExit('ANSI in log file: ' + name)
                   eula = (root / 'eula.txt').read_text(encoding='latin-1').splitlines()
                   if [line.strip() for line in eula if line.strip().startswith('eula=')] != ['eula=false']:
                       raise SystemExit('Server did not leave the EULA unaccepted')
                   for marker in ('[1/3]', '[2/3]', '[3/3]', '[EULA]', 'https://aka.ms/MinecraftEULA', 'eula.txt', 'eula=true'):
-                      if marker not in result.stdout:
+                      if marker not in plain:
                           raise SystemExit('Missing startup guidance: ' + marker)
-                  if any(marker in result.stdout for marker in ('[Ready]', '[就绪]', 'Done (')):
+                  if any(marker in plain for marker in ('[Ready]', '[就绪]', 'Done (')):
                       raise SystemExit('Startup reported readiness before EULA acceptance')
-                  urls = [line.split()[-1] for line in result.stdout.splitlines()
+                  urls = [line.split()[-1] for line in plain.splitlines()
                           if line.startswith('[CatLands]') and '  https://' in line]
                   if attempt == 1:
                       expected = [line.split('\t')[3] for line in records if line.split('\t')[3].startswith('https://')]
-                      if not set(expected).issubset(urls) or '100%' not in result.stdout:
+                      if not set(expected).issubset(urls) or '100%' not in plain:
                           raise SystemExit('Missing primary download URLs or progress')
-                  if attempt == 1 and 'install: wrote ' not in result.stdout:
+                  if attempt == 1 and 'install: wrote ' not in plain:
                       raise SystemExit('Foundation did not materialize a server overlay')
-                  if attempt == 2 and ('install: reusing ' not in result.stdout or urls
-                                       or f'[2/3] {len(records)}/{len(records)}' not in result.stdout):
+                  if attempt == 2 and ('install: reusing ' not in plain or urls
+                                       or f'[2/3] {len(records)}/{len(records)}' not in plain):
                       raise SystemExit('Second launch did not reuse the verified cache')
                   for record in records:
                       expected, size, name, *sources = record.split('\t')

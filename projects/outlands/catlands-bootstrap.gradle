@@ -21,9 +21,21 @@ final def modules = installer.incoming.artifacts.resolvedArtifacts.map { artifac
 final File vanilla = rootProject.file('mmcpack-template/patches/net.minecraft.json')
 final def libraryList = layout.buildDirectory.file('catlands/libraries.tsv')
 
+// JDK 25's standard FFM API is only needed for Windows console output. Keep the entry point
+// Java 8 compatible so an older JVM can still explain the minimum Java version.
+final def windowsConsole = tasks.register('compileCatlandsWindowsConsole', JavaCompile) {
+    source fileTree(new File(sourceRoot, 'main/java25')) { include '**/*.java' }
+    classpath = files()
+    destinationDirectory = layout.buildDirectory.dir('catlands/windows-console')
+    options.compilerArgs.removeAll { it.startsWith('--add-exports=') }
+    options.release = 25
+}
+
 final def bootstrap = tasks.register('compileCatlandsBootstrap', JavaCompile) {
     source fileTree(new File(sourceRoot, 'main/java')) { include '**/*.java' }
-    classpath = files()
+    // Both launch stages use the same palette and override rules without a dependency on the loader.
+    source rootProject.file('src/main/java/org/catlands/bootstrap/ConsoleStyle.java')
+    classpath = files(windowsConsole.flatMap { it.destinationDirectory })
     destinationDirectory = layout.buildDirectory.dir('catlands/bootstrap')
     // Only the launcher targets Java 8, to report the Java 25 requirement on older hosts.
     options.compilerArgs.removeAll { it.startsWith('--add-exports=') }
@@ -87,6 +99,7 @@ tasks.register('catlandsJar', Jar) {
     archiveFileName = "CatLands-${mc}-${versionName}.jar"
     destinationDirectory = layout.buildDirectory.dir('libs')
     from(bootstrap.flatMap { it.destinationDirectory })
+    from(windowsConsole.flatMap { it.destinationDirectory })
     into('catlands') {
         from(libraryList)
         from(loader) { rename { 'outlands.jar' } }

@@ -856,6 +856,10 @@ tasks.register('runCatLandsServer', JavaExec) {
     systemProperty 'stdout.encoding', 'UTF-8'
     systemProperty 'stderr.encoding', 'UTF-8'
     systemProperty 'catlands.lang', providers.systemProperty('catlands.lang').getOrElse('zh')
+    ['catlands.color', 'terminal.ansi', 'idea.active'].each { key ->
+        def value = providers.systemProperty(key).orNull
+        if (value != null) systemProperty key, value
+    }
     standardInput = System.in
     args 'nogui'
 }

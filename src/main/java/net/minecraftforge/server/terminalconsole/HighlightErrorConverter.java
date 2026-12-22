@@ -22,6 +22,7 @@ package net.minecraftforge.server.terminalconsole;
 import javax.annotation.Nullable;
 
 import org.apache.logging.log4j.Level;
+import org.catlands.bootstrap.ConsoleStyle;
 import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.plugins.Plugin;
@@ -48,76 +49,72 @@ import java.util.List;
  * <p>{@link TerminalConsoleAppender#ANSI_OVERRIDE_PROPERTY} may be used
  * to force the use of ANSI colors even in unsupported environments.</p>
  *
+ * <p>The server console layout also uses this converter for individual fields, so
+ * log files and the GUI always receive the unmodified messages.</p>
+ *
  * <p><b>Example usage:</b> {@code %highlightError{%level: %message}}</p>
  */
 @Plugin(name = "highlightError", category = PatternConverter.CATEGORY)
-@ConverterKeys({ "highlightError" })
+@ConverterKeys({ "highlightError", "catlands" })
 @PerformanceSensitive("allocation")
 public class HighlightErrorConverter extends LogEventPatternConverter
 {
-    private static final String ANSI_RESET = "\u001B[39;0m";
-    private static final String ANSI_ERROR = "\u001B[31;1m";
-    private static final String ANSI_WARN = "\u001B[33;1m";
+    private enum Field { CONTEXT, LEVEL, SOURCE, MESSAGE }
 
     private final List<PatternFormatter> formatters;
+    private final Field field;
 
-    /**
-     * Construct the converter.
-     *
-     * @param formatters The pattern formatters to generate the text to highlight
-     */
     protected HighlightErrorConverter(List<PatternFormatter> formatters)
+    {
+        this(formatters, Field.MESSAGE);
+    }
+
+    private HighlightErrorConverter(List<PatternFormatter> formatters, Field field)
     {
         super("highlightError", null);
         this.formatters = formatters;
+        this.field = field;
+    }
+
+    private String style(LogEvent event)
+    {
+        if (field == Field.CONTEXT) return ConsoleStyle.MUTED;
+        if (field == Field.SOURCE) {
+            String logger = event.getLoggerName();
+            if ("CatLands".equals(logger)) return ConsoleStyle.BRAND;
+            if (logger == null || logger.isEmpty() || logger.startsWith("net.minecraft.") || logger.startsWith("com.mojang."))
+                return ConsoleStyle.MUTED;
+            if (logger.startsWith("FML") || logger.equals("Foundation")) return ConsoleStyle.BLUE;
+            return ConsoleStyle.PURPLE;
+        }
+        Level level = event.getLevel();
+        if (level.isMoreSpecificThan(Level.ERROR)) return ConsoleStyle.RED;
+        if (level.isMoreSpecificThan(Level.WARN)) return ConsoleStyle.GOLD;
+        if (field == Field.LEVEL) return level == Level.INFO ? ConsoleStyle.CYAN : ConsoleStyle.MUTED;
+        if (event.getMarker() == null || !"CatLands".equals(event.getLoggerName())) return null;
+        return switch (event.getMarker().getName()) {
+            case "CATLANDS_READY" -> ConsoleStyle.GREEN;
+            case "CATLANDS_EULA" -> ConsoleStyle.GOLD;
+            case "CATLANDS_PLUGINS" -> ConsoleStyle.PURPLE;
+            case "CATLANDS_MODS" -> ConsoleStyle.BLUE;
+            case "CATLANDS_WORLDS", "CATLANDS_COMMANDS" -> ConsoleStyle.CYAN;
+            default -> null;
+        };
     }
 
     @Override
     public void format(LogEvent event, StringBuilder toAppendTo)
     {
-        if (TerminalConsoleAppender.isAnsiSupported())
-        {
-            Level level = event.getLevel();
-            if (level.isMoreSpecificThan(Level.ERROR))
-            {
-                format(ANSI_ERROR, event, toAppendTo);
-                return;
-            }
-            else if (level.isMoreSpecificThan(Level.WARN))
-            {
-                format(ANSI_WARN, event, toAppendTo);
-                return;
-            }
-        }
-
-        //noinspection ForLoopReplaceableByForEach
-        for (int i = 0, size = formatters.size(); i < size; i++)
-        {
-            formatters.get(i).format(event, toAppendTo);
-        }
-    }
-
-    private void format(String style, LogEvent event, StringBuilder toAppendTo)
-    {
+        String color = TerminalConsoleAppender.isAnsiSupported() ? style(event) : null;
         int start = toAppendTo.length();
-        toAppendTo.append(style);
+        if (color != null) toAppendTo.append(color);
         int end = toAppendTo.length();
-
-        //noinspection ForLoopReplaceableByForEach
-        for (int i = 0, size = formatters.size(); i < size; i++)
-        {
+        for (int i = 0, size = formatters.size(); i < size; i++) {
             formatters.get(i).format(event, toAppendTo);
         }
-
-        if (toAppendTo.length() == end)
-        {
-            // No content so we don't need to append the ANSI escape code
-            toAppendTo.setLength(start);
-        }
-        else
-        {
-            // Append reset code after the line
-            toAppendTo.append(ANSI_RESET);
+        if (color != null) {
+            if (toAppendTo.length() == end) toAppendTo.setLength(start);
+            else toAppendTo.append(ConsoleStyle.RESET);
         }
     }
 
@@ -145,9 +142,9 @@ public class HighlightErrorConverter extends LogEventPatternConverter
     @Nullable
     public static HighlightErrorConverter newInstance(Configuration config, String[] options)
     {
-        if (options.length != 1)
+        if (options.length < 1 || options.length > 2)
         {
-            LOGGER.error("Incorrect number of options on highlightError. Expected 1 received " + options.length);
+            LOGGER.error("Incorrect number of options on highlightError. Expected 1 or 2 received " + options.length);
             return null;
         }
         if (options[0] == null)
@@ -158,7 +155,13 @@ public class HighlightErrorConverter extends LogEventPatternConverter
 
         PatternParser parser = PatternLayout.createPatternParser(config);
         List<PatternFormatter> formatters = parser.parse(options[0]);
-        return new HighlightErrorConverter(formatters);
+        if (options.length == 1) return new HighlightErrorConverter(formatters);
+        try {
+            return new HighlightErrorConverter(formatters, Field.valueOf(options[1]));
+        } catch (IllegalArgumentException invalid) {
+            LOGGER.error("Unknown CatLands console field: {}", options[1]);
+            return null;
+        }
     }
 
 }
