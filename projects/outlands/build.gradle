@@ -852,6 +852,10 @@ tasks.register('runCatLandsServer', JavaExec) {
     doFirst { workingDir.mkdirs() }
     jvmArgs ProjectConstants.JVM_ARGUMENTS
     environment loaderEnv('fmldevserver', 'net.minecraftforge.fml.common.launcher.FMLServerTweaker')
+    // JavaExec pipes are read by Gradle and the IDE, not by a Windows terminal.
+    systemProperty 'stdout.encoding', 'UTF-8'
+    systemProperty 'stderr.encoding', 'UTF-8'
+    systemProperty 'catlands.lang', providers.systemProperty('catlands.lang').getOrElse('zh')
     standardInput = System.in
     args 'nogui'
 }

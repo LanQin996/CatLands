@@ -16,7 +16,10 @@ const {
   digest,
   prepareArtifacts
 } = require('./artifacts.cjs')
-const release = 'CatLands-1.12.2-1.0.0-alpha.1.jar'
+const metadata = fs.readFileSync(path.join(root, 'src/main/resources/META-INF/catlands.properties'), 'utf8')
+const version = /^version=([a-zA-Z0-9.+-]+)$/m.exec(metadata)?.[1]
+assert(version, 'Missing CatLands version')
+const release = 'CatLands-1.12.2-' + version + '.jar'
 const mode = process.argv[2] || 'mixed'
 const overlay = process.argv.includes('--bop')
 const mixed = mode === 'mixed' || mode === 'transfer'
@@ -219,7 +222,7 @@ async function connect(profile, stage) {
   if (profile !== 'vanilla') await client.expect(/FML "COMPLETE \d+ \d+"/, 0, 25000)
   await client.expect('play.login', 0, 25000)
   await client.expect('CatLands client QA', 0, 13000)
-  assert(client.text.includes('CatLands 1.0.0-alpha.1 | Minecraft 1.12.2'), 'missing /catlands version response')
+  assert(client.text.includes('CatLands ' + version + ' | Minecraft 1.12.2'), 'missing /catlands version response')
   await server.expect('logged in with entity', pos)
   if (mode !== 'empty') await server.expect('CLTEST PASS player.join', pos)
   if (profile !== 'vanilla') await server.expect('Server side modded connection established', pos)

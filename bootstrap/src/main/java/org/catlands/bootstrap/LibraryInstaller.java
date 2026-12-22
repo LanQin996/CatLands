@@ -24,10 +24,11 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** Resolves the classpath in manifest order even when downloads finish out of order. */
 final class LibraryInstaller {
-    private static final String EMBEDDED = "embedded:outlands.jar";
+    static final String EMBEDDED = "embedded:outlands.jar";
     private static final int ATTEMPTS = 3;
 
     interface Source {
@@ -61,6 +62,11 @@ final class LibraryInstaller {
     }
 
     static List<Path> install(Path directory, InputStream manifest, Source source) throws IOException, InterruptedException {
+        return install(directory, manifest, source, new StartupConsole());
+    }
+
+    static List<Path> install(Path directory, InputStream manifest, Source source, StartupConsole console)
+            throws IOException, InterruptedException {
         if (manifest == null) throw new IOException("Missing CatLands library manifest");
         Path absolute = directory.toAbsolutePath().normalize();
         Path root = absolute.getParent().toRealPath().resolve(absolute.getFileName());
@@ -77,6 +83,7 @@ final class LibraryInstaller {
 
         // Validate before publishing anything. Do not traverse symlinks or Windows junctions
         // while creating a missing subtree under libraries/.
+        console.checking(root, libraries.size());
         Set<Path> checked = new HashSet<>();
         checkDirectory(root);
         checked.add(root);
@@ -98,15 +105,40 @@ final class LibraryInstaller {
 
         ExecutorService pool = Executors.newFixedThreadPool(5);
         try {
-            List<Future<Path>> results = new ArrayList<>();
-            for (LibraryInstaller library : libraries) results.add(pool.submit(() -> library.prepare(source)));
+            // Measure cache hits before downloading. The queue and progress totals reflect actual work.
+            List<Future<Boolean>> checks = new ArrayList<>();
+            for (LibraryInstaller library : libraries) checks.add(pool.submit(library::cached));
             List<Path> classpath = new ArrayList<>();
-            for (Future<Path> result : results) classpath.add(result.get());
+            List<LibraryInstaller> pending = new ArrayList<>();
+            int downloads = 0, repairs = 0;
+            long downloadBytes = 0;
+            for (int i = 0; i < libraries.size(); i++) {
+                LibraryInstaller library = libraries.get(i);
+                classpath.add(library.target);
+                if (checks.get(i).get()) continue;
+                pending.add(library);
+                if (Files.exists(library.target)) repairs++;
+                if (!EMBEDDED.equals(library.sources.get(0))) {
+                    downloads++;
+                    downloadBytes += library.size;
+                }
+            }
+            console.plan(pending.size(), downloads, downloadBytes, repairs);
+            List<Future<?>> transfers = new ArrayList<>();
+            for (LibraryInstaller library : pending) {
+                transfers.add(pool.submit(() -> {
+                    library.prepare(source, console);
+                    return null;
+                }));
+            }
+            for (Future<?> transfer : transfers) transfer.get();
             return classpath;
         } catch (ExecutionException e) {
             throw new IOException("CatLands installation failed: " + e.getCause().getMessage(), e.getCause());
         } finally {
             pool.shutdownNow();
+            // Let interrupted workers remove their .part files before the launcher exits on failure.
+            pool.awaitTermination(35, TimeUnit.SECONDS);
         }
     }
 
@@ -124,32 +156,39 @@ final class LibraryInstaller {
         }
     }
 
-    private Path prepare(Source source) throws IOException, InterruptedException {
-        if (Files.isRegularFile(target) && Files.size(target) == size) {
-            try (InputStream cached = Files.newInputStream(target)) {
-                if (verified(cached, null)) return target;
-            }
+    private boolean cached() throws IOException, InterruptedException {
+        if (!Files.isRegularFile(target) || Files.size(target) != size) return false;
+        try (InputStream cached = Files.newInputStream(target)) {
+            return verified(cached, null, null);
         }
+    }
+
+    private void prepare(Source source, StartupConsole console) throws IOException, InterruptedException {
         IOException failure = new IOException("Could not install " + target);
+        boolean repair = Files.exists(target);
+        int number = 0;
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
             if (attempt > 0) Thread.sleep(500L * attempt);
             String location = sources.get(attempt % sources.size());
             Path temporary = Files.createTempFile(target.getParent(), ".catlands-", ".part");
             try {
-                System.out.println("[CatLands] Preparing " + target.getFileName() + " (" + (attempt + 1) + "/" + ATTEMPTS + ")");
+                number = console.attempt(target, size, location, number, attempt + 1, ATTEMPTS, repair);
                 try (InputStream input = source.open(location); OutputStream output = Files.newOutputStream(temporary)) {
-                    if (!verified(input, output)) throw new IOException("Invalid size or SHA-256 from " + location);
+                    if (!verified(input, output, EMBEDDED.equals(location) ? null : console)) {
+                        throw new IOException("Invalid size or SHA-256");
+                    }
                 }
                 try {
                     Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
                 } catch (AtomicMoveNotSupportedException e) {
                     Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
                 }
-                return target;
+                console.installed(EMBEDDED.equals(location), size);
+                return;
             } catch (IOException e) {
                 failure.addSuppressed(e);
+                console.failed(target, e.getMessage(), !EMBEDDED.equals(location) && attempt + 1 < ATTEMPTS);
                 if (EMBEDDED.equals(location)) break;
-                System.err.println("[CatLands] " + target.getFileName() + ": " + e.getMessage());
             } finally {
                 Files.deleteIfExists(temporary);
             }
@@ -157,7 +196,7 @@ final class LibraryInstaller {
         throw failure;
     }
 
-    private boolean verified(InputStream input, OutputStream output) throws IOException, InterruptedException {
+    private boolean verified(InputStream input, OutputStream output, StartupConsole progress) throws IOException, InterruptedException {
         MessageDigest digest;
         try {
             digest = MessageDigest.getInstance("SHA-256");
@@ -172,6 +211,7 @@ final class LibraryInstaller {
             if (total > size) return false;
             digest.update(buffer, 0, count);
             if (output != null) output.write(buffer, 0, count);
+            if (progress != null) progress.receiving(target, total, size);
         }
         return total == size && new java.math.BigInteger(1, digest.digest()).equals(new java.math.BigInteger(hash, 16));
     }
@@ -189,7 +229,7 @@ final class LibraryInstaller {
         int status = connection.getResponseCode();
         if (status != HttpURLConnection.HTTP_OK) {
             connection.disconnect();
-            throw new IOException("HTTP " + status + " from " + location);
+            throw new IOException("HTTP " + status);
         }
         return connection.getInputStream();
     }

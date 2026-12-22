@@ -1,7 +1,9 @@
 package org.catlands.bootstrap;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintStream;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -15,23 +17,37 @@ public final class Main {
     private Main() {}
 
     public static void main(String[] args) throws Throwable {
+        // Preserve the active terminal code page. Windows pipes (IDE or server panel) usually
+        // expect UTF-8, but JDK 25 otherwise inherits the system ANSI code page for PrintStream.
+        if (System.console() == null && System.getProperty("os.name").startsWith("Windows")
+                && !Boolean.getBoolean("catlands.nativeEncoding")) {
+            System.setOut(new PrintStream(System.out, true, "UTF-8"));
+            System.setErr(new PrintStream(System.err, true, "UTF-8"));
+            // A JLine dumb terminal may bypass PrintStream and write straight to the descriptors.
+            System.getProperties().putIfAbsent("org.jline.terminal.stdout.encoding", "UTF-8");
+            System.getProperties().putIfAbsent("org.jline.terminal.stderr.encoding", "UTF-8");
+        }
+        StartupConsole console = new StartupConsole();
         // Compile the bootstrap for Java 8 so old launchers get an actionable diagnostic.
         if (!"25".equals(System.getProperty("java.specification.version"))) {
-            System.err.println("CatLands requires Java 25. Current Java: " + System.getProperty("java.version")
-                    + " (" + System.getProperty("java.home") + ")");
+            console.wrongJava();
             System.exit(1);
             return;
         }
-        System.out.println("[CatLands] " + Main.class.getPackage().getImplementationVersion()
-                + " | Minecraft 1.12.2 | Checking server libraries");
         Path libraries = Paths.get("libraries").toAbsolutePath().normalize();
+        console.welcome(libraries.getParent());
         List<Path> files;
         try (InputStream manifest = Main.class.getResourceAsStream("/catlands/libraries.tsv")) {
-            files = LibraryInstaller.install(libraries, manifest, LibraryInstaller::open);
+            files = LibraryInstaller.install(libraries, manifest, LibraryInstaller::open, console);
+        } catch (IOException e) {
+            console.abort(e);
+            System.exit(1);
+            return;
         }
         // Keep Foundation's generated overlay and its marker under the same validated root.
         System.setProperty("outlands.install.dir", libraries.toRealPath().toString());
         System.setProperty("outlands.install.verify", "deep");
+        console.complete();
         launch(files, args);
     }
 

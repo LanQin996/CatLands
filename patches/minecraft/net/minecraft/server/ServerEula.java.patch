@@ -1,0 +1,31 @@
+--- before/net/minecraft/server/ServerEula.java
++++ after/net/minecraft/server/ServerEula.java
+@@ -25,6 +25,11 @@
+ 
+     private boolean loadEULAFile(File inFile)
+     {
++        // A new installation is expected to have no agreement yet. Never rewrite an existing file.
++        if (!inFile.exists()) {
++            this.createEULAFile();
++            return false;
++        }
+         FileInputStream fileinputstream = null;
+         boolean flag = false;
+ 
+@@ -38,7 +43,6 @@
+         catch (Exception exception)
+         {
+             LOG.warn("Failed to load {}", inFile);
+-            this.createEULAFile();
+         }
+         finally
+         {
+@@ -64,7 +68,7 @@
+             properties.setProperty("eula", "false");
+             properties.store(
+                 fileoutputstream,
+-                "By changing the setting below to TRUE you are indicating your agreement to our EULA (https://account.mojang.com/documents/minecraft_eula)."
++                "By changing the setting below to TRUE you are indicating your agreement to our EULA (https://aka.ms/MinecraftEULA)."
+             );
+         }
+         catch (Exception exception)

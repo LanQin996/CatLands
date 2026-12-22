@@ -201,7 +201,7 @@
                          MinecraftServer.LOGGER.info("Converting... {}%", progress);
                      }
                  }
-@@ -231,83 +272,85 @@
+@@ -231,83 +272,87 @@
  
      public void loadAllWorlds(String saveName, String worldNameIn, long seed, WorldType type, String generatorOptions)
      {
@@ -304,8 +304,10 @@
 +                    BukkitInjector.registerBannerPatterns();
 +                    BukkitInjector.initializedBukkit = true;
 +                }
++                org.catlands.StartupGuide.plugins((File) this.options.valueOf("plugins"));
 +                server.loadPlugins();
 +                server.enablePlugins(org.bukkit.plugin.PluginLoadOrder.STARTUP);
++                org.catlands.StartupGuide.worlds(worldNameIn);
 +                // CatServer end
 +                if (worlddata == null) {
 +                    worlddata = new WorldInfo(worldsettings, worldNameIn);
@@ -356,7 +358,7 @@
      }
  
      public void initialWorldChunkLoad()
-@@ -320,7 +363,7 @@
+@@ -320,7 +365,7 @@
          this.setUserMessage("menu.generatingTerrain");
          int j1 = 0;
          LOGGER.info("Preparing start region for level 0");
@@ -365,7 +367,7 @@
          BlockPos blockpos = worldserver.getSpawnPoint();
          long k1 = getCurrentTimeMillis();
  
-@@ -341,6 +384,17 @@
+@@ -341,6 +386,17 @@
              }
          }
  
@@ -383,7 +385,7 @@
          this.clearCurrentTask();
      }
  
-@@ -390,7 +444,7 @@
+@@ -390,7 +446,7 @@
  
      public void saveAllWorlds(boolean isSilent)
      {
@@ -392,7 +394,7 @@
          {
              if (worldserver != null)
              {
-@@ -413,10 +467,25 @@
+@@ -413,10 +469,25 @@
          }
      }
  
@@ -419,7 +421,7 @@
          if (this.getNetworkSystem() != null)
          {
              this.getNetworkSystem().terminateEndpoints();
-@@ -427,6 +496,7 @@
+@@ -427,6 +498,7 @@
              LOGGER.info("Saving players");
              this.playerList.saveAllPlayerData();
              this.playerList.removeAllPlayers();
@@ -427,7 +429,7 @@
          }
  
          if (this.worlds != null)
-@@ -443,19 +513,38 @@
+@@ -443,19 +515,38 @@
  
              this.saveAllWorlds(false);
  
@@ -467,7 +469,7 @@
      }
  
      @SideOnly(Side.SERVER)
-@@ -470,6 +559,9 @@
+@@ -470,6 +561,9 @@
          this.hostname = host;
      }
  
@@ -477,7 +479,7 @@
      public boolean isServerRunning()
      {
          return this.serverRunning;
-@@ -480,65 +572,134 @@
+@@ -480,65 +574,137 @@
          this.serverRunning = false;
      }
  
@@ -542,6 +544,9 @@
              if (this.init())
              {
 +                net.minecraftforge.fml.common.FMLCommonHandler.instance().handleServerStarted();
++                if (this.isDedicatedServer() && this.isServerRunning()) {
++                    org.catlands.StartupGuide.ready(this.server, this.getServerHostname(), this.getServerPort());
++                }
                  this.currentTime = getCurrentTimeMillis();
                  long i = 0L;
                  this.statusResponse.setServerDescription(new TextComponentString(this.motd));
@@ -647,7 +652,7 @@
          catch (Throwable throwable1)
          {
              LOGGER.error("Encountered an unexpected exception", throwable1);
-@@ -566,13 +727,13 @@
+@@ -566,13 +732,13 @@
                  LOGGER.error("We were unable to save this crash report to disk.");
              }
  
@@ -662,7 +667,7 @@
                  this.stopServer();
              }
              catch (Throwable throwable)
-@@ -581,6 +742,8 @@
+@@ -581,6 +747,8 @@
              }
              finally
              {
@@ -671,7 +676,7 @@
                  this.systemExitNow();
              }
          }
-@@ -607,6 +770,7 @@
+@@ -607,6 +775,7 @@
                  ImageIO.write(bufferedimage, "PNG", new ByteBufOutputStream(bytebuf));
                  ByteBuf bytebuf1 = Base64.encode(bytebuf);
                  response.setFavicon("data:image/png;base64," + bytebuf1.toString(StandardCharsets.UTF_8));
@@ -679,7 +684,7 @@
              }
              catch (Exception exception)
              {
-@@ -647,7 +811,10 @@
+@@ -647,7 +816,10 @@
  
      public void tick()
      {
@@ -690,7 +695,7 @@
          this.tickCounter++;
  
          if (this.startProfiling)
-@@ -674,15 +841,28 @@
+@@ -674,15 +846,28 @@
  
              Collections.shuffle(Arrays.asList(agameprofile));
              this.statusResponse.getPlayers().setPlayers(agameprofile);
@@ -723,7 +728,7 @@
  
          this.profiler.startSection("tallying");
          this.tickTimeArray[this.tickCounter % 100] = System.nanoTime() - i;
-@@ -701,47 +881,89 @@
+@@ -701,47 +886,89 @@
  
          this.profiler.endSection();
          this.profiler.endSection();
@@ -833,7 +838,7 @@
                  }
                  catch (Throwable throwable1)
                  {
-@@ -752,7 +974,9 @@
+@@ -752,7 +979,9 @@
  
                  try
                  {
@@ -844,7 +849,7 @@
                  }
                  catch (Throwable throwable)
                  {
-@@ -761,28 +985,43 @@
+@@ -761,28 +990,43 @@
                      throw new ReportedException(crashreport1);
                  }
  
@@ -894,7 +899,7 @@
  
          this.profiler.endSection();
      }
-@@ -799,130 +1038,60 @@
+@@ -799,130 +1043,60 @@
      }
  
      @SideOnly(Side.SERVER)
@@ -907,11 +912,11 @@
 +        LOGGER.info(org.catlands.CatLands.description());
 +        //Forge: Copied from DedicatedServer.init as to run as early as possible, Old code left in place intentionally.
 +        //Done in good faith with permission: https://github.com/MinecraftForge/MinecraftForge/issues/3659#issuecomment-390467028
-+        ServerEula eula = new ServerEula(new File("eula.txt"));
++        File agreement = new File("eula.txt");
++        ServerEula eula = new ServerEula(agreement);
 +        if (!eula.hasAcceptedEULA())
 +        {
-+            LOGGER.info("You need to agree to the EULA in order to run the server. Go to eula.txt for more info.");
-+            eula.createEULAFile();
++            org.catlands.StartupGuide.eula(agreement);
 +            return;
 +        }
 +
@@ -1058,7 +1063,7 @@
      }
  
      public File getFile(String fileName)
-@@ -943,14 +1112,18 @@
+@@ -943,14 +1117,18 @@
  
      public WorldServer getWorld(int dimension)
      {
@@ -1085,7 +1090,7 @@
      }
  
      public String getMinecraftVersion()
-@@ -1001,7 +1174,8 @@
+@@ -1001,7 +1179,8 @@
  
      public String getServerModName()
      {
@@ -1095,7 +1100,7 @@
      }
  
      public CrashReport addServerInfoToCrashReport(CrashReport report)
-@@ -1038,7 +1212,7 @@
+@@ -1038,7 +1217,7 @@
  
      public List<String> getTabCompletions(ICommandSender sender, String input, @Nullable BlockPos pos, boolean hasTargetBlock)
      {
@@ -1104,7 +1109,7 @@
          boolean flag = input.startsWith("/");
  
          if (flag)
-@@ -1055,11 +1229,9 @@
+@@ -1055,11 +1234,9 @@
              {
                  if (CommandBase.doesStringStartWith(s2, s1))
                  {
@@ -1117,7 +1122,7 @@
          }
          else
          {
-@@ -1072,22 +1244,24 @@
+@@ -1072,22 +1249,24 @@
                  {
                      if (flag1 && !hasTargetBlock)
                      {
@@ -1147,7 +1152,7 @@
      }
  
      @Override
-@@ -1099,7 +1273,8 @@
+@@ -1099,7 +1278,8 @@
      @Override
      public void sendMessage(ITextComponent component)
      {
@@ -1157,7 +1162,7 @@
      }
  
      @Override
-@@ -1174,7 +1349,7 @@
+@@ -1174,7 +1354,7 @@
  
      public void setDifficultyForAllWorlds(EnumDifficulty difficulty)
      {
@@ -1166,7 +1171,7 @@
          {
              if (worldserver != null)
              {
-@@ -1257,9 +1432,9 @@
+@@ -1257,9 +1437,9 @@
          playerSnooper.addClientStat("avg_tick_ms", (int)(MathHelper.average(this.tickTimeArray) * 1.0E-6));
          int i = 0;
  
@@ -1178,7 +1183,7 @@
              {
                  if (worldserver != null)
                  {
-@@ -1299,7 +1474,8 @@
+@@ -1299,7 +1479,8 @@
  
      public boolean isServerInOnlineMode()
      {
@@ -1188,7 +1193,7 @@
      }
  
      public void setOnlineMode(boolean online)
-@@ -1394,12 +1570,12 @@
+@@ -1394,12 +1575,12 @@
  
      public void setPlayerList(PlayerList list)
      {
@@ -1203,7 +1208,7 @@
          {
              worldserver.getWorldInfo().setGameType(gameMode);
          }
-@@ -1442,7 +1618,7 @@
+@@ -1442,7 +1623,7 @@
      @Override
      public World getEntityWorld()
      {
@@ -1212,7 +1217,7 @@
      }
  
      @SideOnly(Side.SERVER)
-@@ -1515,7 +1691,7 @@
+@@ -1515,7 +1696,7 @@
      @Nullable
      public Entity getEntityFromUuid(UUID uuid)
      {
@@ -1221,7 +1226,7 @@
          {
              if (worldserver != null)
              {
-@@ -1534,7 +1710,7 @@
+@@ -1534,7 +1715,7 @@
      @Override
      public boolean sendCommandFeedback()
      {
@@ -1230,7 +1235,7 @@
      }
  
      @Override
-@@ -1543,6 +1719,11 @@
+@@ -1543,6 +1724,11 @@
          return this;
      }
  
@@ -1242,7 +1247,7 @@
      public int getMaxWorldSize()
      {
          return 29999984;
-@@ -1552,15 +1733,14 @@
+@@ -1552,15 +1738,14 @@
      {
          Validate.notNull(callable);
  
@@ -1263,7 +1268,7 @@
          }
          else
          {
-@@ -1570,7 +1750,7 @@
+@@ -1570,7 +1755,7 @@
              }
              catch (Exception exception)
              {
@@ -1272,7 +1277,7 @@
              }
          }
      }
-@@ -1612,12 +1792,12 @@
+@@ -1612,12 +1797,12 @@
  
      public AdvancementManager getAdvancementManager()
      {
@@ -1287,7 +1292,7 @@
      }
  
      public void reload()
-@@ -1625,7 +1805,7 @@
+@@ -1625,7 +1810,7 @@
          if (this.isCallingFromMinecraftThread())
          {
              this.getPlayerList().saveAllPlayerData();
@@ -1296,7 +1301,7 @@
              this.getAdvancementManager().reload();
              this.getFunctionManager().reload();
              this.getPlayerList().reloadResources();
-@@ -1634,5 +1814,10 @@
+@@ -1634,5 +1819,10 @@
          {
              this.addScheduledTask(this::reload);
          }
