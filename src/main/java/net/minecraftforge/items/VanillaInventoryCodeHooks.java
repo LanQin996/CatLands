@@ -19,9 +19,11 @@
 
 package net.minecraftforge.items;
 
+import catserver.server.inventory.CatInventoryUtils;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockDropper;
 import net.minecraft.block.BlockHopper;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.IHopper;
 import net.minecraft.tileentity.TileEntity;
@@ -33,6 +35,12 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 import org.apache.commons.lang3.tuple.ImmutablePair;
 import org.apache.commons.lang3.tuple.Pair;
+import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack;
+import org.bukkit.event.inventory.InventoryMoveItemEvent;
+import org.bukkit.inventory.Inventory;
+
+import catserver.server.inventory.CatCustomInventory;
+import org.bukkit.inventory.InventoryHolder;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
@@ -49,6 +57,8 @@ public class VanillaInventoryCodeHooks
         Pair<IItemHandler, Object> itemHandlerResult = getItemHandler(dest, EnumFacing.UP);
         if (itemHandlerResult == null)
             return null;
+
+        if (itemHandlerResult.getValue() instanceof IInventory) return null; // CatServer - handle in vanilla
 
         IItemHandler handler = itemHandlerResult.getKey();
 
@@ -88,134 +98,79 @@ public class VanillaInventoryCodeHooks
         EnumFacing enumfacing = world.getBlockState(pos).getValue(BlockDropper.FACING);
         BlockPos blockpos = pos.offset(enumfacing);
         Pair<IItemHandler, Object> destinationResult = getItemHandler(world, (double) blockpos.getX(), (double) blockpos.getY(), (double) blockpos.getZ(), enumfacing.getOpposite());
-        if (destinationResult == null)
-        {
-            return true;
-        }
-        else
-        {
-            IItemHandler itemHandler = destinationResult.getKey();
-            Object destination = destinationResult.getValue();
-            ItemStack dispensedStack = stack.copy().splitStack(1);
-            ItemStack remainder = putStackInInventoryAllSlots(dropper, destination, itemHandler, dispensedStack);
-
-            if (remainder.isEmpty())
-            {
-                remainder = stack.copy();
-                remainder.shrink(1);
-            }
-            else
-            {
-                remainder = stack.copy();
-            }
-
-            dropper.setInventorySlotContents(slot, remainder);
-            return false;
-        }
+        if (destinationResult == null) return true;
+        pushToHandler(dropper, slot, stack, 1, destinationResult, true);
+        return false; // A capability handled this dropper action; do not dispense the same item again.
     }
 
-    /**
-     * Copied from TileEntityHopper#transferItemsOut and added capability support
-     */
+    /** Copied from TileEntityHopper#transferItemsOut and added capability support. */
     public static boolean insertHook(TileEntityHopper hopper)
     {
         EnumFacing hopperFacing = BlockHopper.getFacing(hopper.getBlockMetadata());
-        Pair<IItemHandler, Object> destinationResult = getItemHandler(hopper, hopperFacing);
-        if (destinationResult == null)
-        {
-            return false;
+        Pair<IItemHandler, Object> destination = getItemHandler(hopper, hopperFacing);
+        if (destination == null || isFull(destination.getKey())) return false;
+
+        boolean foundItem = false;
+        for (int i = 0; i < hopper.getSizeInventory(); ++i) {
+            ItemStack stack = hopper.getStackInSlot(i);
+            if (stack.isEmpty()) continue;
+            foundItem = true;
+            if (pushToHandler(hopper, i, stack, hopper.world.spigotConfig.hopperAmount, destination, !TileEntityHopper.skipHopperEvents)) return true;
         }
-        else
-        {
-            IItemHandler itemHandler = destinationResult.getKey();
-            Object destination = destinationResult.getValue();
-            if (isFull(itemHandler))
-            {
-                return false;
-            }
-            else
-            {
-                for (int i = 0; i < hopper.getSizeInventory(); ++i)
-                {
-                    if (!hopper.getStackInSlot(i).isEmpty())
-                    {
-                        ItemStack originalSlotContents = hopper.getStackInSlot(i).copy();
-                        ItemStack insertStack = hopper.decrStackSize(i, 1);
-                        ItemStack remainder = putStackInInventoryAllSlots(hopper, destination, itemHandler, insertStack);
-
-                        if (remainder.isEmpty())
-                        {
-                            return true;
-                        }
-
-                        hopper.setInventorySlotContents(i, originalSlotContents);
-                    }
-                }
-
-                return false;
-            }
-        }
+        if (foundItem) hopper.setTransferCooldown(hopper.getWorld().spigotConfig.hopperTransfer);
+        return false;
     }
 
-    private static ItemStack putStackInInventoryAllSlots(TileEntity source, Object destination, IItemHandler destInventory, ItemStack stack)
+    /** True also means cancelled: the caller must not retry a vetoed transfer through vanilla. */
+    private static <T extends TileEntity & IInventory> boolean pushToHandler(T source, int slot, ItemStack stack, int limit,
+            Pair<IItemHandler, Object> destination, boolean notifyPlugins)
     {
-        for (int slot = 0; slot < destInventory.getSlots() && !stack.isEmpty(); slot++)
-        {
-            stack = insertStack(source, destination, destInventory, stack, slot);
-        }
-        return stack;
-    }
-
-    /**
-     * Copied from TileEntityHopper#insertStack and added capability support
-     */
-    private static ItemStack insertStack(TileEntity source, Object destination, IItemHandler destInventory, ItemStack stack, int slot)
-    {
-        ItemStack itemstack = destInventory.getStackInSlot(slot);
-
-        if (destInventory.insertItem(slot, stack, true).isEmpty())
-        {
-            boolean insertedItem = false;
-            boolean inventoryWasEmpty = isEmpty(destInventory);
-
-            if (itemstack.isEmpty())
-            {
-                destInventory.insertItem(slot, stack, false);
-                stack = ItemStack.EMPTY;
-                insertedItem = true;
-            }
-            else if (ItemHandlerHelper.canItemStacksStack(itemstack, stack))
-            {
-                int originalSize = stack.getCount();
-                stack = destInventory.insertItem(slot, stack, false);
-                insertedItem = originalSize < stack.getCount();
-            }
-
-            if (insertedItem)
-            {
-                if (inventoryWasEmpty && destination instanceof TileEntityHopper)
-                {
-                    TileEntityHopper destinationHopper = (TileEntityHopper)destination;
-
-                    if (!destinationHopper.mayTransfer())
-                    {
-                        int k = 0;
-
-                        if (source instanceof TileEntityHopper)
-                        {
-                            if (destinationHopper.getLastUpdateTime() >= ((TileEntityHopper) source).getLastUpdateTime())
-                            {
-                                k = 1;
-                            }
-                        }
-
-                        destinationHopper.setTransferCooldown(8 - k);
-                    }
+        IItemHandler handler = destination.getKey();
+        Object target = destination.getValue();
+        ItemStack offered = stack.copy();
+        offered.setCount(Math.min(limit, offered.getCount()));
+        if (offered.isEmpty()) return true;
+        boolean replaced = false;
+        if (notifyPlugins) {
+            InventoryHolder owner = target instanceof TileEntity tile ? CatInventoryUtils.getOwner(tile) : null;
+            Inventory inventory = owner != null ? owner.getInventory() : CatCustomInventory.getInventoryFromForge(handler);
+            if (inventory != null) {
+                // The source is still intact on cancellation or exception. Do not overwrite direct plugin edits.
+                ItemStack before = stack.copy();
+                InventoryMoveItemEvent event = new InventoryMoveItemEvent(CatInventoryUtils.getBukkitInventory(source),
+                        CraftItemStack.asCraftMirror(offered.copy()), inventory, true);
+                source.getWorld().getServer().getPluginManager().callEvent(event);
+                if (event.isCancelled() || !ItemStack.areItemStacksEqual(before, source.getStackInSlot(slot))) return true;
+                if (event.isCallSetItem) {
+                    ItemStack changed = CraftItemStack.asNMSCopy(event.getRawItem());
+                    replaced = !ItemStack.areItemStacksEqual(offered, changed);
+                    if (replaced) offered = changed;
                 }
             }
         }
 
-        return stack;
+        boolean wasEmpty = target instanceof TileEntityHopper && isEmpty(handler);
+        boolean transferred = false;
+        for (int i = 0; i < handler.getSlots() && !offered.isEmpty(); i++) {
+            int count = offered.getCount();
+            if (handler.insertItem(i, offered, true).getCount() >= count) continue;
+            // Commit only what the real handler accepted, including partial stacks across multiple slots.
+            offered = handler.insertItem(i, offered, false);
+            int accepted = count - offered.getCount();
+            if (accepted <= 0) continue;
+            transferred = true;
+            // InventoryMoveItemEvent.setItem with a different stack leaves the source unchanged by contract.
+            if (!replaced) source.decrStackSize(slot, accepted);
+        }
+        if (transferred) {
+            if (!replaced) source.markDirty();
+            if (target instanceof TileEntity tile) tile.markDirty();
+            if (wasEmpty && target instanceof TileEntityHopper hopper && !hopper.mayTransfer()) {
+                int offset = source instanceof TileEntityHopper upstream && hopper.getLastUpdateTime() >= upstream.getLastUpdateTime() ? 1 : 0;
+                hopper.setTransferCooldown(8 - offset);
+            }
+        }
+        return transferred || replaced;
     }
 
     @Nullable

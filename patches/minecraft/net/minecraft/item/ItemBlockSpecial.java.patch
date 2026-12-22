@@ -1,5 +1,14 @@
 --- before/net/minecraft/item/ItemBlockSpecial.java
 +++ after/net/minecraft/item/ItemBlockSpecial.java
+@@ -17,7 +17,7 @@
+ 
+ public class ItemBlockSpecial extends Item
+ {
+-    private final Block block;
++    public final Block block;
+ 
+     public ItemBlockSpecial(Block block)
+     {
 @@ -52,10 +52,10 @@
  
          if (!itemstack.isEmpty()

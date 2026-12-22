@@ -1,15 +1,16 @@
 --- before/net/minecraft/crash/CrashReport.java
 +++ after/net/minecraft/crash/CrashReport.java
-@@ -116,6 +116,8 @@
+@@ -116,6 +116,9 @@
                  return IntCache.getCacheSizes();
              }
          });
++        this.systemDetailsCategory.addDetail("CraftBukkit Information", (ICrashReportDetail) new org.bukkit.craftbukkit.v1_12_R1.CraftCrashReport());
 +        net.minecraftforge.fml.common.FMLCommonHandler.instance().enhanceCrashReport(this, this.systemDetailsCategory);
 +        net.minecraftforge.fml.common.CrashReportHooks.addSections(this, this.cause);
      }
  
      public String getDescription()
-@@ -194,17 +196,19 @@
+@@ -194,17 +197,19 @@
          }
          finally
          {
@@ -32,7 +33,7 @@
          stringbuilder.append("// ");
          stringbuilder.append(getWittyComment());
          stringbuilder.append("\n\n");
-@@ -247,6 +251,7 @@
+@@ -247,6 +252,7 @@
              }
  
              Writer writer = null;
@@ -40,7 +41,7 @@
  
              try
              {
-@@ -258,12 +263,14 @@
+@@ -258,12 +264,14 @@
              catch (Throwable throwable)
              {
                  LOGGER.error("Could not save crash report to {}", toFile, throwable);

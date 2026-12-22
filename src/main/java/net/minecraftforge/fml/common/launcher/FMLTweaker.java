@@ -50,8 +50,13 @@ public class FMLTweaker implements ITweaker {
      */
     public static Map<String, String> forgeLaunchArgs;
 
+    // All types in this group must link to the same Minecraft classes, including in ForgeTestRunner.
+    public static final List<String> HYBRID_PACKAGES = List.of("catserver.", "org.catlands.", "org.bukkit.",
+            "org.spigotmc.", "com.destroystokyo.paper.", "net.md_5.specialsource.");
+
     public FMLTweaker()
     {
+        HYBRID_PACKAGES.forEach(top.outlands.foundation.boot.ActualClassLoader.classLoaderInclusions::add);
         this.setSide();
         if (System.getProperty("java.net.preferIPv4Stack") == null)
         {

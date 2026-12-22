@@ -1,6 +1,32 @@
 --- before/net/minecraft/world/storage/WorldInfo.java
 +++ after/net/minecraft/world/storage/WorldInfo.java
-@@ -63,8 +63,9 @@
+@@ -6,7 +6,10 @@
+ import javax.annotation.Nullable;
+ import net.minecraft.crash.CrashReportCategory;
+ import net.minecraft.crash.ICrashReportDetail;
++import net.minecraft.entity.player.EntityPlayer;
++import net.minecraft.entity.player.EntityPlayerMP;
+ import net.minecraft.nbt.NBTTagCompound;
++import net.minecraft.network.play.server.SPacketServerDifficulty;
+ import net.minecraft.server.MinecraftServer;
+ import net.minecraft.util.datafix.DataFixer;
+ import net.minecraft.util.datafix.FixTypes;
+@@ -17,10 +20,14 @@
+ import net.minecraft.world.EnumDifficulty;
+ import net.minecraft.world.GameRules;
+ import net.minecraft.world.GameType;
++import net.minecraft.world.WorldServer;
+ import net.minecraft.world.WorldSettings;
+ import net.minecraft.world.WorldType;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.Bukkit;
++import org.bukkit.event.weather.ThunderChangeEvent;
++import org.bukkit.event.weather.WeatherChangeEvent;
+ 
+ public class WorldInfo
+ {
+@@ -63,8 +70,11 @@
      private double borderDamagePerBlock = 0.2;
      private int borderWarningDistance = 5;
      private int borderWarningTime = 15;
@@ -8,10 +34,20 @@
 +    private final Map<Integer, NBTTagCompound> dimensionData = Maps.newHashMap();
      private GameRules gameRules = new GameRules();
 +    private java.util.Map<String, net.minecraft.nbt.NBTBase> additionalProperties;
++
++    public WorldServer world;
  
      protected WorldInfo()
      {
-@@ -252,7 +253,7 @@
+@@ -161,6 +171,7 @@
+         this.thunderTime = nbt.getInteger("thunderTime");
+         this.thundering = nbt.getBoolean("thundering");
+         this.hardcore = nbt.getBoolean("hardcore");
++        this.dimension = nbt.getInteger("dimension");
+ 
+         if (nbt.hasKey("initialized", 99))
+         {
+@@ -252,7 +263,7 @@
  
              for (String s : nbttagcompound1.getKeySet())
              {
@@ -20,7 +56,7 @@
              }
          }
      }
-@@ -367,6 +368,7 @@
+@@ -367,6 +378,7 @@
          nbt.setDouble("BorderSizeLerpTarget", this.borderSizeLerpTarget);
          nbt.setDouble("BorderWarningBlocks", this.borderWarningDistance);
          nbt.setDouble("BorderWarningTime", this.borderWarningTime);
@@ -28,8 +64,11 @@
  
          if (this.difficulty != null)
          {
-@@ -377,9 +379,10 @@
+@@ -375,11 +387,13 @@
+ 
+         nbt.setBoolean("DifficultyLocked", this.difficultyLocked);
          nbt.setTag("GameRules", this.gameRules.writeToNBT());
++        nbt.setInteger("dimension", this.dimension);
          NBTTagCompound nbttagcompound1 = new NBTTagCompound();
  
 -        for (Entry<DimensionType, NBTTagCompound> entry : this.dimensionData.entrySet())
@@ -41,15 +80,49 @@
          }
  
          nbt.setTag("DimensionData", nbttagcompound1);
-@@ -709,6 +712,7 @@
+@@ -509,6 +523,14 @@
+ 
+     public void setThundering(boolean thunderingIn)
+     {
++        org.bukkit.World world = Bukkit.getWorld(getWorldName());
++        if (world != null) {
++            ThunderChangeEvent thunder = new ThunderChangeEvent(world, thunderingIn);
++            Bukkit.getServer().getPluginManager().callEvent(thunder);
++            if (thunder.isCancelled()) {
++                return;
++            }
++        }
+         this.thundering = thunderingIn;
+     }
+ 
+@@ -529,6 +551,14 @@
+ 
+     public void setRaining(boolean isRaining)
+     {
++        org.bukkit.World world = Bukkit.getWorld(getWorldName());
++        if (world != null) {
++            WeatherChangeEvent weather = new WeatherChangeEvent(world, isRaining);
++            Bukkit.getServer().getPluginManager().callEvent(weather);
++            if (weather.isCancelled()) {
++                return;
++            }
++        }
+         this.raining = isRaining;
+     }
+ 
+@@ -709,6 +739,11 @@
  
      public void setDifficulty(EnumDifficulty newDifficulty)
      {
 +        net.minecraftforge.common.ForgeHooks.onDifficultyChange(newDifficulty, this.difficulty);
++        SPacketServerDifficulty packet = new SPacketServerDifficulty(this.getDifficulty(), this.isDifficultyLocked());
++        for (EntityPlayerMP player :(java.util.List<EntityPlayerMP>) (java.util.List) world.playerEntities) {
++            player.connection.sendPacket(packet);
++        }
          this.difficulty = newDifficulty;
      }
  
-@@ -832,16 +836,47 @@
+@@ -832,16 +867,47 @@
          }
          );
      }
@@ -99,3 +172,30 @@
      }
  
      @SideOnly(Side.CLIENT)
+@@ -860,5 +926,26 @@
+     public String getVersionName()
+     {
+         return this.versionName;
++    }
++
++    // CraftBukkit start - Check if the name stored in NBT is the correct one
++    public void checkName(String name) {
++        if (!this.levelName.equals(name)) {
++            this.levelName = name;
++        }
++    }
++    // CraftBukkit end
++
++    /**
++     * Sets the Dimension.
++     */
++    public void setDimension(int dim)
++    {
++        this.dimension = dim;
++    }
++
++    public int getDimension()
++    {
++        return this.dimension;
+     }
+ }

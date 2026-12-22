@@ -20,3 +20,12 @@
      }
  
      @Override
+@@ -114,7 +116,7 @@
+     }
+ 
+     @Override
+-    protected boolean isChunkLoaded(int x, int z, boolean allowEmpty)
++    public boolean isChunkLoaded(int x, int z, boolean allowEmpty)
+     {
+         return allowEmpty || !this.getChunkProvider().provideChunk(x, z).isEmpty();
+     }

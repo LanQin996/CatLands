@@ -94,16 +94,17 @@
                  }
              }
  
-@@ -2142,7 +2150,7 @@
+@@ -2142,29 +2150,38 @@
                              EntityZombieVillager entityzombievillager = new EntityZombieVillager(worldIn);
                              entityzombievillager.setLocationAndAngles(j + 0.5, k, l + 0.5, 0.0F, 0.0F);
                              entityzombievillager.onInitialSpawn(worldIn.getDifficultyForLocation(new BlockPos(entityzombievillager)), null);
 -                            entityzombievillager.setProfession(this.chooseProfession(i, 0));
 +                            entityzombievillager.setForgeProfession(this.chooseForgeProfession(i, net.minecraftforge.fml.common.registry.VillagerRegistry.FARMER));
                              entityzombievillager.enablePersistence();
-                             worldIn.spawnEntity(entityzombievillager);
+-                            worldIn.spawnEntity(entityzombievillager);
++                            worldIn.addEntity(entityzombievillager, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN);
                          }
-@@ -2150,7 +2158,8 @@
+                         else
                          {
                              EntityVillager entityvillager = new EntityVillager(worldIn);
                              entityvillager.setLocationAndAngles(j + 0.5, k, l + 0.5, 0.0F, 0.0F);
@@ -111,9 +112,10 @@
 +                            net.minecraftforge.fml.common.registry.VillagerRegistry.setRandomProfession(entityvillager, worldIn.rand);
 +                            entityvillager.setProfession(this.chooseForgeProfession(i, entityvillager.getProfessionForge()));
                              entityvillager.finalizeMobSpawn(worldIn.getDifficultyForLocation(new BlockPos(entityvillager)), null, false);
-                             worldIn.spawnEntity(entityvillager);
+-                            worldIn.spawnEntity(entityvillager);
++                            worldIn.addEntity(entityvillager, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CHUNK_GEN);
                          }
-@@ -2158,13 +2167,21 @@
+                     }
                  }
              }
  

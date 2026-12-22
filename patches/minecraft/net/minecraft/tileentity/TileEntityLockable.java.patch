@@ -1,6 +1,6 @@
 --- before/net/minecraft/tileentity/TileEntityLockable.java
 +++ after/net/minecraft/tileentity/TileEntityLockable.java
-@@ -52,6 +52,29 @@
+@@ -52,6 +52,35 @@
      @Override
      public ITextComponent getDisplayName()
      {
@@ -29,5 +29,11 @@
 +    public boolean hasCapability(net.minecraftforge.common.capabilities.Capability<?> capability, @javax.annotation.Nullable net.minecraft.util.EnumFacing facing)
 +    {
 +        return capability == net.minecraftforge.items.CapabilityItemHandler.ITEM_HANDLER_CAPABILITY || super.hasCapability(capability, facing);
++    }
++
++    @Override
++    public org.bukkit.Location getLocation() {
++        if (world == null) return null;
++        return new org.bukkit.Location(world.getWorld(), pos.getX(), pos.getY(), pos.getZ());
      }
  }

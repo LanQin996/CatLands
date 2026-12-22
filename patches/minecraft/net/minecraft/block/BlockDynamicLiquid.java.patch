@@ -1,6 +1,15 @@
 --- before/net/minecraft/block/BlockDynamicLiquid.java
 +++ after/net/minecraft/block/BlockDynamicLiquid.java
-@@ -29,6 +29,7 @@
+@@ -9,6 +9,8 @@
+ import net.minecraft.util.EnumFacing;
+ import net.minecraft.util.math.BlockPos;
+ import net.minecraft.world.World;
++import org.bukkit.block.BlockFace;
++import org.bukkit.event.block.BlockFromToEvent;
+ 
+ public class BlockDynamicLiquid extends BlockLiquid
+ {
+@@ -29,6 +31,7 @@
      @Override
      public void updateTick(World worldIn, BlockPos pos, IBlockState state, Random rand)
      {
@@ -8,7 +17,7 @@
          int i = state.getValue(LEVEL);
          int j = 1;
  
-@@ -70,7 +71,7 @@
+@@ -70,7 +73,7 @@
                  }
              }
  
@@ -17,16 +26,56 @@
              {
                  IBlockState iblockstate = worldIn.getBlockState(pos.down());
  
-@@ -122,7 +123,7 @@
-             if (this.material == Material.LAVA
-                     && worldIn.getBlockState(pos.down()).getMaterial() == Material.WATER)
+@@ -115,15 +118,22 @@
+             this.placeStaticBlock(worldIn, pos, state);
+         }
+ 
++        org.bukkit.block.Block source = worldIn.getWorld().getBlockAt(pos.getX(), pos.getY(), pos.getZ());
+         IBlockState iblockstate1 = worldIn.getBlockState(pos.down());
+ 
+         if (this.canFlowInto(worldIn, pos.down(), iblockstate1))
+         {
+-            if (this.material == Material.LAVA
+-                    && worldIn.getBlockState(pos.down()).getMaterial() == Material.WATER)
++            BlockFromToEvent event = new BlockFromToEvent(source, BlockFace.DOWN);
++            worldIn.getServer().getPluginManager().callEvent(event);
++
++            if (event.isCancelled()) {
++                return;
++            }
++            if (this.material == Material.LAVA && worldIn.getBlockState(pos.down()).getMaterial() == Material.WATER)
              {
 -                worldIn.setBlockState(pos.down(), Blocks.STONE.getDefaultState());
-+                worldIn.setBlockState(pos.down(), net.minecraftforge.event.ForgeEventFactory.fireFluidPlaceBlockEvent(worldIn, pos.down(), pos, Blocks.STONE.getDefaultState()));
-                 this.triggerMixEffects(worldIn, pos.down());
+-                this.triggerMixEffects(worldIn, pos.down());
++                if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.handleBlockFormEvent(worldIn, pos.down(), net.minecraftforge.event.ForgeEventFactory.fireFluidPlaceBlockEvent(worldIn, pos.down(), pos, Blocks.STONE.getDefaultState()), null)) {
++                    this.triggerMixEffects(worldIn, pos.down());
++                }
                  return;
              }
-@@ -170,6 +171,7 @@
+ 
+@@ -153,14 +163,19 @@
+ 
+             for (EnumFacing enumfacing1 : set)
+             {
+-                this.tryFlowInto(worldIn, pos.offset(enumfacing1), worldIn.getBlockState(pos.offset(enumfacing1)), k1);
++                BlockFromToEvent event = new BlockFromToEvent(source, org.bukkit.craftbukkit.v1_12_R1.block.CraftBlock.notchToBlockFace(enumfacing1));
++                worldIn.getServer().getPluginManager().callEvent(event);
++
++                if (!event.isCancelled()) {
++                    this.tryFlowInto(worldIn, pos.offset(enumfacing1), worldIn.getBlockState(pos.offset(enumfacing1)), k1);
++                }
+             }
+         }
+     }
+ 
+     private void tryFlowInto(World worldIn, BlockPos pos, IBlockState state, int level)
+     {
+-        if (this.canFlowInto(worldIn, pos, state))
++        if (worldIn.isBlockLoaded(pos) && this.canFlowInto(worldIn, pos, state)) // CraftBukkit - add isLoaded check
+         {
+             if (state.getMaterial() != Material.AIR)
+             {
+@@ -170,6 +185,7 @@
                  }
                  else
                  {
@@ -34,7 +83,7 @@
                      state.getBlock().dropBlockAsItem(worldIn, pos, state, 0);
                  }
              }
-@@ -192,7 +194,7 @@
+@@ -192,7 +208,7 @@
                  if (!this.isBlocked(worldIn, blockpos, iblockstate)
                          && (iblockstate.getMaterial() != this.material || iblockstate.getValue(LEVEL) > 0))
                  {
@@ -43,7 +92,7 @@
                      {
                          return distance;
                      }
-@@ -260,7 +262,8 @@
+@@ -260,7 +276,8 @@
  
      private boolean isBlocked(World worldIn, BlockPos pos, IBlockState state)
      {
@@ -53,7 +102,7 @@
  
          if (block instanceof BlockDoor || block == Blocks.STANDING_SIGN || block == Blocks.LADDER || block == Blocks.REEDS)
          {
-@@ -268,7 +271,7 @@
+@@ -268,7 +285,7 @@
          }
          else
          {

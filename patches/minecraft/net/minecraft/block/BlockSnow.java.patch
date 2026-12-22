@@ -37,15 +37,18 @@
      }
  
      @Override
-@@ -167,7 +165,6 @@
+@@ -167,7 +165,9 @@
      {
          if (worldIn.getLightFor(EnumSkyBlock.BLOCK, pos) > 11)
          {
 -            this.dropBlockAsItem(worldIn, pos, worldIn.getBlockState(pos), 0);
++            if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callBlockFadeEvent(worldIn.getWorld().getBlockAt(pos.getX(), pos.getY(), pos.getZ()), Blocks.AIR).isCancelled()) {
++                return;
++            }
              worldIn.setBlockToAir(pos);
          }
      }
-@@ -205,6 +202,12 @@
+@@ -205,6 +205,12 @@
      public int getMetaFromState(IBlockState state)
      {
          return state.getValue(LAYERS) - 1;

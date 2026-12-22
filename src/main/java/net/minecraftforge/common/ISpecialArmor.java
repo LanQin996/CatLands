@@ -110,7 +110,7 @@ public interface ISpecialArmor
         private static final boolean DEBUG = false; //Only enable this if you wish to be spammed with debugging information.
                                                     //Left it in because I figured it'd be useful for modders developing custom armor.
 
-        
+
         public ArmorProperties(int priority, double ratio, int max)
         {
             Priority    = priority;
@@ -135,7 +135,7 @@ public interface ISpecialArmor
             {
                 System.out.println("Start: " + damage);
             }
-            
+
             double totalArmor = entity.getTotalArmorValue();
             double totalToughness = entity.getEntityAttribute(SharedMonsterAttributes.ARMOR_TOUGHNESS).getAttributeValue();
 
@@ -149,12 +149,12 @@ public interface ISpecialArmor
             for (int slot = 0; slot < inventory.size(); slot++)
             {
                 ItemStack stack = inventory.get(slot);
-                
+
                 if (stack.isEmpty())
                 {
                     continue;
                 }
-                
+
                 ArmorProperties prop = null;
                 if (stack.getItem() instanceof ISpecialArmor)
                 {
@@ -226,13 +226,13 @@ public interface ISpecialArmor
             if (damage > 0 && (totalArmor > 0 || totalToughness > 0))
             {
                 double armorDamage = Math.max(1.0F, damage / 4.0F);
-                
+
                 for (int i = 0; i < inventory.size(); i++)
                 {
                     if (inventory.get(i).getItem() instanceof ItemArmor)
                     {
                         inventory.get(i).damageItem((int)armorDamage, entity);
-                        
+
                         if (inventory.get(i).getCount() == 0)
                         {
                             inventory.set(i, ItemStack.EMPTY);
@@ -247,6 +247,77 @@ public interface ISpecialArmor
             }
             return (float)(damage);
         }
+
+        // CatServer start
+        public static float applyArmorPre(EntityLivingBase entity, NonNullList<ItemStack> inventory, DamageSource source, double damage)
+        {
+            double totalArmor = entity.getTotalArmorValue();
+            double totalToughness = entity.getEntityAttribute(SharedMonsterAttributes.ARMOR_TOUGHNESS).getAttributeValue();
+
+            if (source.isUnblockable())
+            {
+                totalArmor = 0;
+                totalToughness = 0;
+            }
+
+            ArrayList<ArmorProperties> dmgVals = new ArrayList<ArmorProperties>();
+            for (int slot = 0; slot < inventory.size(); slot++)
+            {
+                ItemStack stack = inventory.get(slot);
+
+                if (stack.isEmpty())
+                {
+                    continue;
+                }
+
+                ArmorProperties prop = null;
+                if (stack.getItem() instanceof ISpecialArmor)
+                {
+                    if (!source.isUnblockable() || ((ISpecialArmor) stack.getItem()).handleUnblockableDamage(entity, stack, source, damage, slot)) {
+                        ISpecialArmor armor = (ISpecialArmor)stack.getItem();
+                        prop = armor.getProperties(entity, stack, source, damage, slot).copy();
+                        totalArmor += prop.Armor;
+                        totalToughness += prop.Toughness;
+                    }
+                }
+                else if (stack.getItem() instanceof ItemArmor && !source.isUnblockable())
+                {
+                    ItemArmor armor = (ItemArmor)stack.getItem();
+                    prop = new ArmorProperties(0, 0, Integer.MAX_VALUE);
+                    prop.Armor = armor.damageReduceAmount;
+                    prop.Toughness = armor.toughness;
+                }
+                if (prop != null)
+                {
+                    prop.Slot = slot;
+                    dmgVals.add(prop);
+                }
+            }
+            if (dmgVals.size() > 0)
+            {
+                ArmorProperties[] props = dmgVals.toArray(new ArmorProperties[dmgVals.size()]);
+                StandardizeList(props, damage);
+                int level = props[0].Priority;
+                double ratio = 0;
+                for (ArmorProperties prop : props)
+                {
+                    if (level != prop.Priority)
+                    {
+                        damage -= (damage * ratio);
+                        ratio = 0;
+                        level = prop.Priority;
+                    }
+                    ratio += prop.AbsorbRatio;
+                }
+                damage -= (damage * ratio);
+            }
+            if (damage > 0 && (totalArmor > 0 || totalToughness > 0))
+            {
+                damage = CombatRules.getDamageAfterAbsorb((float)damage, (float)totalArmor, (float)totalToughness);
+            }
+            return (float)(damage);
+        }
+        // CatServer end
 
         /**
          * Sorts and standardizes the distribution of damage over armor.

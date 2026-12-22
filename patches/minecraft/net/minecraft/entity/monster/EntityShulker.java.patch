@@ -1,20 +1,58 @@
 --- before/net/minecraft/entity/monster/EntityShulker.java
 +++ after/net/minecraft/entity/monster/EntityShulker.java
-@@ -503,6 +503,13 @@
+@@ -47,17 +47,17 @@
+ import net.minecraft.world.storage.loot.LootTableList;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.Location;
++import org.bukkit.event.entity.EntityTeleportEvent;
  
-                     if (flag)
+ public class EntityShulker extends EntityGolem implements IMob
+ {
+     private static final UUID COVERED_ARMOR_BONUS_ID = UUID.fromString("7E0292F2-9434-48D5-A29F-9583AF7DF27F");
+-    private static final AttributeModifier COVERED_ARMOR_BONUS_MODIFIER = new AttributeModifier(COVERED_ARMOR_BONUS_ID, "Covered armor bonus", 20.0, 0).setSaved(false);
+-    protected static final DataParameter<EnumFacing> ATTACHED_FACE = EntityDataManager.createKey(EntityShulker.class, DataSerializers.FACING);
+-    protected static final DataParameter<Optional<BlockPos>> ATTACHED_BLOCK_POS = EntityDataManager.createKey(
+-                    EntityShulker.class, DataSerializers.OPTIONAL_BLOCK_POS
+-                );
+-    protected static final DataParameter<Byte> PEEK_TICK = EntityDataManager.createKey(EntityShulker.class, DataSerializers.BYTE);
+-    protected static final DataParameter<Byte> COLOR = EntityDataManager.createKey(EntityShulker.class, DataSerializers.BYTE);
++    private static final AttributeModifier COVERED_ARMOR_BONUS_MODIFIER = (new AttributeModifier(COVERED_ARMOR_BONUS_ID, "Covered armor bonus", 20.0D, 0)).setSaved(false);
++    protected static final DataParameter<EnumFacing> ATTACHED_FACE = EntityDataManager.<EnumFacing>createKey(EntityShulker.class, DataSerializers.FACING);
++    protected static final DataParameter<Optional<BlockPos>> ATTACHED_BLOCK_POS = EntityDataManager.<Optional<BlockPos>>createKey(EntityShulker.class, DataSerializers.OPTIONAL_BLOCK_POS);
++    protected static final DataParameter<Byte> PEEK_TICK = EntityDataManager.<Byte>createKey(EntityShulker.class, DataSerializers.BYTE);
++    public static final DataParameter<Byte> COLOR = EntityDataManager.<Byte>createKey(EntityShulker.class, DataSerializers.BYTE);
+     public static final EnumDyeColor DEFAULT_COLOR = EnumDyeColor.PURPLE;
+     private float prevPeekAmount;
+     private float peekAmount;
+@@ -495,10 +495,23 @@
                      {
-+                        net.minecraftforge.event.entity.living.EnderTeleportEvent event = new net.minecraftforge.event.entity.living.EnderTeleportEvent(this, blockpos1.getX(), blockpos1.getY(), blockpos1.getZ(), 0);
-+                        if (net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(event)) flag = false;
-+                        blockpos1 = new BlockPos(event.getTargetX(), event.getTargetY(), event.getTargetZ());
+                         if (this.world.isBlockNormalCube(blockpos1.offset(enumfacing), false))
+                         {
+-                            this.dataManager.set(ATTACHED_FACE, enumfacing);
+-                            flag = true;
+-                            break;
++                            EntityTeleportEvent teleport = new EntityTeleportEvent(this.getBukkitEntity(), this.getBukkitEntity().getLocation(), new Location(this.world.getWorld(), blockpos1.getX(), blockpos1.getY(), blockpos1.getZ()));
++                            this.world.getServer().getPluginManager().callEvent(teleport);
++                            if (!teleport.isCancelled()) {
++                                Location to = teleport.getTo();
++                                blockpos1 = new BlockPos(to.getX(), to.getY(), to.getZ());
++                                this.dataManager.set(ATTACHED_FACE, enumfacing);
++                                flag = true;
++                                break;
++                            }
+                         }
 +                    }
 +
 +                    if (flag)
 +                    {
-                         this.playSound(SoundEvents.ENTITY_SHULKER_TELEPORT, 1.0F, 1.0F);
-                         this.dataManager.set(ATTACHED_BLOCK_POS, Optional.of(blockpos1));
-                         this.dataManager.set(PEEK_TICK, (byte)0);
-@@ -553,6 +560,7 @@
++                        net.minecraftforge.event.entity.living.EnderTeleportEvent event = new net.minecraftforge.event.entity.living.EnderTeleportEvent(this, blockpos1.getX(), blockpos1.getY(), blockpos1.getZ(), 0);
++                        if (net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(event)) flag = false;
++                        blockpos1 = new BlockPos(event.getTargetX(), event.getTargetY(), event.getTargetZ());
+                     }
+ 
+                     if (flag)
+@@ -553,6 +566,7 @@
                  this.posX = blockpos.getX() + 0.5;
                  this.posY = blockpos.getY();
                  this.posZ = blockpos.getZ() + 0.5;

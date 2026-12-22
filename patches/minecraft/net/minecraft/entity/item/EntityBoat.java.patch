@@ -1,6 +1,163 @@
 --- before/net/minecraft/entity/item/EntityBoat.java
 +++ after/net/minecraft/entity/item/EntityBoat.java
-@@ -459,34 +459,50 @@
+@@ -36,6 +36,12 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.Location;
++import org.bukkit.entity.Vehicle;
++import org.bukkit.event.vehicle.VehicleDamageEvent;
++import org.bukkit.event.vehicle.VehicleDestroyEvent;
++import org.bukkit.event.vehicle.VehicleEntityCollisionEvent;
++import org.bukkit.event.vehicle.VehicleMoveEvent;
+ 
+ public class EntityBoat extends Entity
+ {
+@@ -68,6 +74,12 @@
+     private EntityBoat.Status previousStatus;
+     private double lastYd;
+ 
++    // Some of these haven't worked since a few updates, and since 1.9 they are less and less applicable.
++    public double maxSpeed = 0.4D;
++    public double occupiedDeceleration = 0.2D;
++    public double unoccupiedDeceleration = -1;
++    public boolean landBoats = false;
++
+     public EntityBoat(World worldIn)
+     {
+         super(worldIn);
+@@ -140,32 +152,52 @@
+         {
+             return false;
+         }
+-        else if (this.world.isRemote || this.isDead)
+-        {
+-            return true;
+-        }
+-        else if (source instanceof EntityDamageSourceIndirect && source.getTrueSource() != null && this.isPassenger(source.getTrueSource()))
+-        {
+-            return false;
+-        }
+-        else
+-        {
+-            this.setForwardDirection(-this.getForwardDirection());
+-            this.setTimeSinceHit(10);
+-            this.setDamageTaken(this.getDamageTaken() + amount * 10.0F);
+-            this.markVelocityChanged();
+-            boolean flag = source.getTrueSource() instanceof EntityPlayer && ((EntityPlayer)source.getTrueSource()).capabilities.isCreativeMode;
+-
+-            if (flag || this.getDamageTaken() > 40.0F)
+-            {
+-                if (!flag && this.world.getGameRules().getBoolean("doEntityDrops"))
++        else if (!this.world.isRemote && !this.isDead)
++        {
++            if (source instanceof EntityDamageSourceIndirect && source.getTrueSource() != null && this.isPassenger(source.getTrueSource()))
++            {
++                return false;
++            }
++            else
++            {
++                Vehicle vehicle = (Vehicle) this.getBukkitEntity();
++                org.bukkit.entity.Entity attacker = (source.getTrueSource() == null) ? null : source.getTrueSource().getBukkitEntity();
++
++                VehicleDamageEvent event = new VehicleDamageEvent(vehicle, attacker, (double) amount);
++                this.world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return true;
++                }
++                amount = (float) event.getDamage();
++                this.setForwardDirection(-this.getForwardDirection());
++                this.setTimeSinceHit(10);
++                this.setDamageTaken(this.getDamageTaken() + amount * 10.0F);
++                this.markVelocityChanged();
++                boolean flag = source.getTrueSource() instanceof EntityPlayer && ((EntityPlayer)source.getTrueSource()).capabilities.isCreativeMode;
++
++                if (flag || this.getDamageTaken() > 40.0F)
+                 {
+-                    this.dropItemWithOffset(this.getItemBoat(), 1, 0.0F);
++                    VehicleDestroyEvent destroyEvent = new VehicleDestroyEvent(vehicle, attacker);
++                    this.world.getServer().getPluginManager().callEvent(destroyEvent);
++
++                    if (destroyEvent.isCancelled()) {
++                        this.setDamageTaken(40F); // Maximize damage so this doesn't get triggered again right away
++                        return true;
++                    }
++                    if (!flag && this.world.getGameRules().getBoolean("doEntityDrops"))
++                    {
++                        this.dropItemWithOffset(this.getItemBoat(), 1, 0.0F);
++                    }
++
++                    this.setDead();
+                 }
+ 
+-                this.setDead();
++                return true;
+             }
+-
++        }
++        else
++        {
+             return true;
+         }
+     }
+@@ -177,11 +209,23 @@
+         {
+             if (entityIn.getEntityBoundingBox().minY < this.getEntityBoundingBox().maxY)
+             {
++                VehicleEntityCollisionEvent event = new VehicleEntityCollisionEvent((Vehicle) this.getBukkitEntity(), entityIn.getBukkitEntity());
++                this.world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return;
++                }
+                 super.applyEntityCollision(entityIn);
+             }
+         }
+         else if (entityIn.getEntityBoundingBox().minY <= this.getEntityBoundingBox().minY)
+         {
++            VehicleEntityCollisionEvent event = new VehicleEntityCollisionEvent((Vehicle) this.getBukkitEntity(), entityIn.getBukkitEntity());
++            this.world.getServer().getPluginManager().callEvent(event);
++
++            if (event.isCancelled()) {
++                return;
++            }
+             super.applyEntityCollision(entityIn);
+         }
+     }
+@@ -241,7 +285,7 @@
+         return this.getHorizontalFacing().rotateY();
+     }
+ 
+-    @Override
++    private Location lastLocation;
+     public void onUpdate()
+     {
+         this.previousStatus = this.status;
+@@ -301,7 +345,21 @@
+             this.motionZ = 0.0;
+         }
+ 
+-        for (int i = 0; i <= 1; i++)
++        org.bukkit.Server server = this.world.getServer();
++        org.bukkit.World bworld = this.world.getWorld();
++
++        Location to = new Location(bworld, this.posX, this.posY, this.posZ, this.rotationYaw, this.rotationPitch);
++        Vehicle vehicle = (Vehicle) this.getBukkitEntity();
++
++        server.getPluginManager().callEvent(new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle));
++
++        if (lastLocation != null && !lastLocation.equals(to)) {
++            VehicleMoveEvent event = new VehicleMoveEvent(vehicle, lastLocation, to);
++            server.getPluginManager().callEvent(event);
++        }
++        lastLocation = vehicle.getLocation();
++
++        for (int i = 0; i <= 1; ++i)
+         {
+             if (this.getPaddleState(i))
+             {
+@@ -459,34 +517,50 @@
  
          try
          {
@@ -49,7 +206,7 @@
 +                                if (!result) continue;
 +                                f = Math.max(f, iblockstate.getBlock().getBlockLiquidHeight(world, blockpos$pooledmutableblockpos, iblockstate, Material.WATER) + blockpos$pooledmutableblockpos.getY());
 +                            }
-+                            
++
 +                            if (iblockstate.getMaterial() == Material.WATER)
 +                            {
 +                                f = Math.max(f, BlockLiquid.getBlockLiquidHeight(iblockstate, this.world, blockpos$pooledmutableblockpos));
@@ -75,7 +232,7 @@
                  }
              }
  
-@@ -540,7 +556,7 @@
+@@ -540,7 +614,7 @@
  
                                  if (!list.isEmpty())
                                  {
@@ -84,23 +241,22 @@
                                      k1++;
                                  }
  
-@@ -582,11 +598,20 @@
-                     {
+@@ -583,10 +657,19 @@
                          blockpos$pooledmutableblockpos.setPos(k1, l1, i2);
                          IBlockState iblockstate = this.world.getBlockState(blockpos$pooledmutableblockpos);
-+                        
-+                        Boolean result = iblockstate.getBlock().isAABBInsideMaterial(world, blockpos$pooledmutableblockpos, axisalignedbb, Material.WATER);
-+                        if (result != null) {
-+                            if (!result) continue;
  
 -                        if (iblockstate.getMaterial() == Material.WATER)
 -                        {
 -                            float f = BlockLiquid.getLiquidHeight(iblockstate, this.world, blockpos$pooledmutableblockpos);
++                        Boolean result = iblockstate.getBlock().isAABBInsideMaterial(world, blockpos$pooledmutableblockpos, axisalignedbb, Material.WATER);
++                        if (result != null) {
++                            if (!result) continue;
++
 +                            float f = iblockstate.getBlock().getBlockLiquidHeight(world, blockpos$pooledmutableblockpos, iblockstate, Material.WATER) + blockpos$pooledmutableblockpos.getY();
                              this.waterLevel = Math.max(f, this.waterLevel);
 +                            flag |= axisalignedbb.minY < (double)f;
 +                        }
-+                        
++
 +                        if (iblockstate.getMaterial() == Material.WATER)
 +                        {
 +                            float f = BlockLiquid.getLiquidHeight(iblockstate, this.world, blockpos$pooledmutableblockpos);
@@ -108,7 +264,7 @@
                              flag |= axisalignedbb.minY < f;
                          }
                      }
-@@ -626,6 +651,18 @@
+@@ -626,6 +709,18 @@
                          blockpos$pooledmutableblockpos.setPos(k1, l1, i2);
                          IBlockState iblockstate = this.world.getBlockState(blockpos$pooledmutableblockpos);
  
@@ -127,7 +283,39 @@
                          if (iblockstate.getMaterial() == Material.WATER
                                  && d0 < BlockLiquid.getLiquidHeight(iblockstate, this.world, blockpos$pooledmutableblockpos))
                          {
-@@ -959,7 +996,23 @@
+@@ -865,18 +960,19 @@
+ 
+                     if (!this.world.isRemote && !this.isDead)
+                     {
+-                        this.setDead();
+-
+-                        if (this.world.getGameRules().getBoolean("doEntityDrops"))
+-                        {
+-                            for (int i = 0; i < 3; i++)
+-                            {
+-                                this.entityDropItem(new ItemStack(Item.getItemFromBlock(Blocks.PLANKS), 1, this.getBoatType().getMetadata()), 0.0F);
+-                            }
+-
+-                            for (int j = 0; j < 2; j++)
+-                            {
+-                                this.dropItemWithOffset(Items.STICK, 1, 0.0F);
++                        Vehicle vehicle = (Vehicle) this.getBukkitEntity();
++                        VehicleDestroyEvent destroyEvent = new VehicleDestroyEvent(vehicle, null);
++                        this.world.getServer().getPluginManager().callEvent(destroyEvent);
++                        if (!destroyEvent.isCancelled()) {
++                            this.setDead();
++                            if (this.world.getGameRules().getBoolean("doEntityDrops")) {
++                                for (int i = 0; i < 3; ++i) {
++                                    this.entityDropItem(new ItemStack(Item.getItemFromBlock(Blocks.PLANKS), 1, this.getBoatType().getMetadata()), 0.0F);
++                                }
++
++                                for (int j = 0; j < 2; ++j) {
++                                    this.dropItemWithOffset(Items.STICK, 1, 0.0F);
++                                }
+                             }
+                         }
+                     }
+@@ -959,7 +1055,23 @@
          this.backInputDown = p_184442_4_;
      }
  

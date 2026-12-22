@@ -1,6 +1,6 @@
 --- before/net/minecraft/item/crafting/RecipeFireworks.java
 +++ after/net/minecraft/item/crafting/RecipeFireworks.java
-@@ -10,10 +10,8 @@
+@@ -10,14 +10,17 @@
  import net.minecraft.nbt.NBTTagList;
  import net.minecraft.util.NonNullList;
  import net.minecraft.world.World;
@@ -8,11 +8,21 @@
 -import net.minecraftforge.fml.relauncher.SideOnly;
  
 -public class RecipeFireworks implements IRecipe
-+public class RecipeFireworks extends net.minecraftforge.registries.IForgeRegistryEntry.Impl<IRecipe> implements IRecipe
++public class RecipeFireworks extends ShapelessRecipes implements IRecipe
  {
      private ItemStack resultItem = ItemStack.EMPTY;
  
-@@ -42,7 +40,7 @@
+-    @Override
++    // CraftBukkit start - Delegate to new parent class with bogus info
++    public RecipeFireworks() {
++        super("", new ItemStack(Items.FIREWORKS, 0, 0), NonNullList.from(Ingredient.EMPTY, Ingredient.fromItem(Items.GUNPOWDER)));
++    }
++    // CraftBukkit end
++
+     public boolean matches(InventoryCrafting inv, World worldIn)
+     {
+         this.resultItem = ItemStack.EMPTY;
+@@ -42,7 +45,7 @@
                  {
                      l++;
                  }
@@ -21,7 +31,7 @@
                  {
                      k++;
                  }
-@@ -130,9 +128,9 @@
+@@ -130,9 +133,9 @@
  
                  if (!itemstack2.isEmpty())
                  {
@@ -33,7 +43,7 @@
                      }
                      else if (itemstack2.getItem() == Items.GLOWSTONE_DUST)
                      {
-@@ -184,9 +182,9 @@
+@@ -184,9 +187,9 @@
  
                  if (!itemstack1.isEmpty())
                  {
@@ -45,7 +55,7 @@
                      }
                      else if (itemstack1.getItem() == Items.FIREWORK_CHARGE)
                      {
-@@ -249,10 +247,7 @@
+@@ -249,10 +252,7 @@
          {
              ItemStack itemstack = inv.getStackInSlot(i);
  
@@ -57,7 +67,7 @@
          }
  
          return nonnulllist;
-@@ -264,7 +259,6 @@
+@@ -264,7 +264,6 @@
          return true;
      }
  

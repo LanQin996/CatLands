@@ -1,6 +1,46 @@
 --- before/net/minecraft/entity/monster/EntityEnderman.java
 +++ after/net/minecraft/entity/monster/EntityEnderman.java
-@@ -306,7 +306,9 @@
+@@ -46,6 +46,7 @@
+ import net.minecraft.util.math.Vec3d;
+ import net.minecraft.world.World;
+ import net.minecraft.world.storage.loot.LootTableList;
++import org.bukkit.event.entity.EntityTargetEvent;
+ 
+ public class EntityEnderman extends EntityMob
+ {
+@@ -102,10 +103,21 @@
+     @Override
+     public void setAttackTarget(@Nullable EntityLivingBase entitylivingbaseIn)
+     {
+-        super.setAttackTarget(entitylivingbaseIn);
++        // CraftBukkit start - fire event
++        setGoalTarget(entitylivingbaseIn, EntityTargetEvent.TargetReason.UNKNOWN, true);
++    }
++
++    @Override
++    public boolean setGoalTarget(@Nullable EntityLivingBase entityliving, org.bukkit.event.entity.EntityTargetEvent.TargetReason reason, boolean fireEvent) {
++        if (!super.setGoalTarget(entityliving, reason, fireEvent)) {
++            return false;
++        }
++        entityliving = getAttackTarget();
++        // CraftBukkit end
++        // super.setAttackTarget(entitylivingbaseIn);
+         IAttributeInstance iattributeinstance = this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED);
+ 
+-        if (entitylivingbaseIn == null)
++        if (entityliving == null)
+         {
+             this.targetChangeTime = 0;
+             this.dataManager.set(SCREAMING, false);
+@@ -121,6 +133,7 @@
+                 iattributeinstance.applyModifier(ATTACKING_SPEED_BOOST);
+             }
+         }
++        return true;
+     }
+ 
+     @Override
+@@ -306,7 +319,9 @@
  
      private boolean teleportTo(double x, double y, double z)
      {
@@ -11,7 +51,7 @@
  
          if (flag)
          {
-@@ -400,6 +402,18 @@
+@@ -400,6 +415,18 @@
          }
      }
  
@@ -30,7 +70,7 @@
      public boolean isScreaming()
      {
          return this.dataManager.get(SCREAMING);
-@@ -552,7 +566,7 @@
+@@ -552,7 +579,7 @@
                  }
                  else
                  {
@@ -39,7 +79,7 @@
                             ? false
                             : this.enderman.getRNG().nextInt(2000) == 0;
                  }
-@@ -571,7 +585,16 @@
+@@ -571,10 +598,22 @@
                  IBlockState iblockstate1 = world.getBlockState(blockpos.down());
                  IBlockState iblockstate2 = this.enderman.getHeldBlockState();
  
@@ -55,9 +95,17 @@
 +                        net.minecraft.util.EnumFacing.UP
 +                    ).isCanceled())
                  {
-                     world.setBlockState(blockpos, iblockstate2, 3);
-                     this.enderman.setHeldBlockState(null);
-@@ -613,7 +636,7 @@
+-                    world.setBlockState(blockpos, iblockstate2, 3);
+-                    this.enderman.setHeldBlockState(null);
++                    // CraftBukkit start - Place event
++                    if (!org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callEntityChangeBlockEvent(this.enderman, blockpos, this.enderman.getHeldBlockState().getBlock(), this.enderman.getHeldBlockState().getBlock().getMetaFromState(this.enderman.getHeldBlockState())).isCancelled()) {
++                        world.setBlockState(blockpos, iblockstate2, 3);
++                        this.enderman.setHeldBlockState((IBlockState) null);
++                    }
+                 }
+             }
+ 
+@@ -613,7 +652,7 @@
                  }
                  else
                  {
@@ -66,3 +114,20 @@
                  }
              }
  
+@@ -641,8 +680,14 @@
+ 
+                 if (EntityEnderman.CARRIABLE_BLOCKS.contains(block) && flag)
+                 {
+-                    this.enderman.setHeldBlockState(iblockstate);
+-                    world.setBlockToAir(blockpos);
++                    // this.enderman.setHeldBlockState(iblockstate);
++                    // world.setBlockToAir(blockpos);
++                    // CraftBukkit start - Pickup event
++                    if (!org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callEntityChangeBlockEvent(this.enderman, this.enderman.world.getWorld().getBlockAt(blockpos.getX(), blockpos.getY(), blockpos.getZ()), org.bukkit.Material.AIR).isCancelled()) {
++                        this.enderman.setHeldBlockState(iblockstate);
++                        world.setBlockToAir(blockpos);
++                    }
++                    // CraftBukkit end
+                 }
+             }
+         }

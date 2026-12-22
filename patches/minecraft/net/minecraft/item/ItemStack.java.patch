@@ -1,26 +1,35 @@
 --- before/net/minecraft/item/ItemStack.java
 +++ after/net/minecraft/item/ItemStack.java
-@@ -50,7 +50,7 @@
+@@ -49,14 +49,15 @@
+ import net.minecraft.world.World;
  import net.minecraftforge.fml.relauncher.Side;
  import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.util.CraftMagicNumbers;
  
 -public final class ItemStack
 +public final class ItemStack implements net.minecraftforge.common.capabilities.ICapabilitySerializable<NBTTagCompound>
  {
      public static final ItemStack EMPTY = new ItemStack((Item)null);
      public static final DecimalFormat DECIMALFORMAT = new DecimalFormat("#.##");
-@@ -66,6 +66,10 @@
+     private int stackSize;
+     private int animationsToGo;
+-    private final Item item;
++    public Item item; // CatServer - private -> public
+     private NBTTagCompound stackTagCompound;
+     private boolean isEmpty;
+     int itemDamage;
+@@ -66,6 +67,10 @@
      private Block canPlaceOnCacheBlock;
      private boolean canPlaceOnCacheResult;
  
 +    private net.minecraftforge.registries.IRegistryDelegate<Item> delegate;
-+    private net.minecraftforge.common.capabilities.CapabilityDispatcher capabilities;
++    public net.minecraftforge.common.capabilities.CapabilityDispatcher capabilities; // CatServer - private -> public
 +    private NBTTagCompound capNBT;
 +
      public ItemStack(Block blockIn)
      {
          this(blockIn, 1);
-@@ -91,8 +95,10 @@
+@@ -91,8 +96,10 @@
          this(itemIn, amount, 0);
      }
  
@@ -32,40 +41,73 @@
          this.item = itemIn;
          this.itemDamage = meta;
          this.stackSize = amount;
-@@ -103,6 +109,7 @@
-         }
- 
-         this.updateEmptyState();
-+        this.forgeInit();
-     }
- 
-     private void updateEmptyState()
-@@ -112,7 +119,8 @@
- 
-     public ItemStack(NBTTagCompound compound)
-     {
--        this.item = Item.getByNameOrId(compound.getString("id"));
-+        this.capNBT = compound.hasKey("ForgeCaps") ? compound.getCompoundTag("ForgeCaps") : null;
-+        this.item = compound.hasKey("id", 8) ? Item.getByNameOrId(compound.getString("id")) : Items.AIR; //Forge fix tons of NumberFormatExceptions that are caused by deserializing EMPTY ItemStacks.
-         this.stackSize = compound.getByte("Count");
-         this.itemDamage = Math.max(0, compound.getShort("Damage"));
- 
-@@ -127,6 +135,11 @@
+@@ -103,6 +110,18 @@
          }
  
          this.updateEmptyState();
 +        this.forgeInit();
 +    }
 +
++    // CatServer - Add constructor for craftbukkit
++    public ItemStack(Item itemIn, int amount, int meta, boolean convert)
++    {
++        this.item = itemIn;
++        this.itemDamage = meta;
++        this.stackSize = amount;
++
++        this.updateEmptyState();
++        this.forgeInit();
+     }
+ 
+     private void updateEmptyState()
+@@ -112,37 +131,42 @@
+ 
+     public ItemStack(NBTTagCompound compound)
+     {
+-        this.item = Item.getByNameOrId(compound.getString("id"));
++        this.load(compound);
++
++        this.updateEmptyState();
++        this.forgeInit();
++    }
++
++    public void load(NBTTagCompound compound)
++    {
++        this.capNBT = compound.hasKey("ForgeCaps") ? compound.getCompoundTag("ForgeCaps") : null;
++        this.item = compound.hasKey("id", 8) ? Item.getByNameOrId(compound.getString("id")) : Items.AIR; //Forge fix tons of NumberFormatExceptions that are caused by deserializing EMPTY ItemStacks.
+         this.stackSize = compound.getByte("Count");
+-        this.itemDamage = Math.max(0, compound.getShort("Damage"));
++        // CraftBukkit start - Route through setData for filtering
++        // this.itemDamage = Math.max(0, compound.getShort("Damage"));
++        this.setItemDamage(compound.getShort("Damage"));
+ 
+         if (compound.hasKey("tag", 10))
+         {
+-            this.stackTagCompound = compound.getCompoundTag("tag");
++            // CraftBukkit start - make defensive copy as this data may be coming from the save thread
++            // this.stackTagCompound = compound.getCompoundTag("tag");
++            this.stackTagCompound = compound.getCompoundTag("tag").copy();
+ 
+             if (this.item != null)
+             {
+-                this.item.updateItemStackNBT(compound);
++                // this.item.updateItemStackNBT(compound);
++                this.item.updateItemStackNBT(this.stackTagCompound);
+             }
+         }
++    }
+ 
+-        this.updateEmptyState();
 +    private ItemStack(Item item, Object unused) {
 +        this.item = item;
      }
  
      public boolean isEmpty()
-@@ -135,14 +148,11 @@
-         {
-             return true;
-         }
+     {
+-        if (this == EMPTY)
+-        {
+-            return true;
+-        }
 -        else if (this.item == null || this.item == Item.getItemFromBlock(Blocks.AIR))
 -        {
 -            return true;
@@ -74,15 +116,11 @@
 -        {
 -            return this.stackSize <= 0 ? true : this.itemDamage < -32768 || this.itemDamage > 65535;
 -        }
-+
-+        // asked once: recipe matching and inventory checks call this far more often than anything else on a stack, and
-+        // the getter goes through the registry delegate
-+        Item item = this.getItemRaw();
-+        return item == null || item == Items.AIR || this.stackSize <= 0 || this.itemDamage < -32768 || this.itemDamage > 65535;
++        return this == EMPTY || this.getItemRaw() == null || this.getItemRaw() == Items.AIR || this.stackSize <= 0 || this.itemDamage < -32768 || this.itemDamage > 65535; // Paper
      }
  
      public static void registerFixes(DataFixer fixer)
-@@ -162,7 +172,7 @@
+@@ -162,7 +186,7 @@
  
      public Item getItem()
      {
@@ -91,7 +129,7 @@
      }
  
      public EnumActionResult onItemUse(
-@@ -176,6 +186,7 @@
+@@ -176,6 +200,7 @@
          float hitZ
      )
      {
@@ -99,7 +137,7 @@
          EnumActionResult enumactionresult = this.getItem()
                                              .onItemUse(playerIn, worldIn, pos, hand, side, hitX, hitY, hitZ);
  
-@@ -187,6 +198,28 @@
+@@ -187,6 +212,28 @@
          return enumactionresult;
      }
  
@@ -128,18 +166,23 @@
      public float getDestroySpeed(IBlockState blockIn)
      {
          return this.getItem().getDestroySpeed(this, blockIn);
-@@ -214,12 +247,18 @@
-             nbt.setTag("tag", this.stackTagCompound);
-         }
+@@ -211,7 +258,14 @@
  
+         if (this.stackTagCompound != null)
+         {
+-            nbt.setTag("tag", this.stackTagCompound);
++            // nbt.setTag("tag", this.stackTagCompound);
++            nbt.setTag("tag", this.stackTagCompound.copy()); // CraftBukkit - make defensive copy, data is going to another thread
++        }
++
 +        if (this.capabilities != null)
 +        {
 +            NBTTagCompound cnbt = this.capabilities.serializeNBT();
 +            if (!cnbt.isEmpty()) nbt.setTag("ForgeCaps", cnbt);
-+        }
-+
+         }
+ 
          return nbt;
-     }
+@@ -219,7 +273,7 @@
  
      public int getMaxStackSize()
      {
@@ -148,7 +191,7 @@
      }
  
      public boolean isStackable()
-@@ -235,7 +274,7 @@
+@@ -235,7 +289,7 @@
          }
          else
          {
@@ -157,7 +200,7 @@
          }
      }
  
-@@ -246,32 +285,27 @@
+@@ -246,32 +300,48 @@
  
      public boolean isItemDamaged()
      {
@@ -185,6 +228,27 @@
 -        {
 -            this.itemDamage = 0;
 -        }
++        // CraftBukkit start - Filter out data for items that shouldn't have it
++        // The crafting system uses this value for a special purpose so we have to allow it
++        if (meta == 32767) {
++            getItem().setDamage(this, meta);
++            return;
++        }
++
++        // Is this a block?
++        if (this.getItem() instanceof ItemBlock && ((ItemBlock)this.getItem()).getBlock() != Blocks.AIR) { // CatServer - Replace the Spigot way because it is not suitable for Forge
++            // If vanilla doesn't use data on it don't allow any
++            if (!(this.getHasSubtypes() || this.getItem().isDamageable())) {
++                meta = 0;
++            }
++        }
++
++        // Filter invalid plant data
++        if (CraftMagicNumbers.getBlock(CraftMagicNumbers.getId(this.getItem())) == Blocks.DOUBLE_PLANT && (meta > 5 || meta < 0)) {
++            meta = 0;
++        }
++        // CraftBukkit end
++
 +        getItem().setDamage(this, meta);
      }
  
@@ -195,7 +259,27 @@
      }
  
      public boolean attemptDamageItem(int amount, Random rand, @Nullable EntityPlayerMP damager)
-@@ -308,8 +342,8 @@
+@@ -296,7 +366,18 @@
+                 }
+ 
+                 amount -= j;
+-
++                // Spigot start
++                if (damager != null) {
++                    org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack item = org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack.asCraftMirror(this);
++                    org.bukkit.event.player.PlayerItemDamageEvent event = new org.bukkit.event.player.PlayerItemDamageEvent(damager.getBukkitEntity(), item, amount);
++                    org.bukkit.Bukkit.getServer().getPluginManager().callEvent(event);
++                    if (amount != event.getDamage() || event.isCancelled()) {
++                        event.getPlayer().updateInventory();
++                    }
++                    if (event.isCancelled()) return false;
++                    amount = event.getDamage();
++                }
++                // Spigot end
+                 if (amount <= 0)
+                 {
+                     return false;
+@@ -308,8 +389,8 @@
                  CriteriaTriggers.ITEM_DURABILITY_CHANGED.trigger(damager, this, this.itemDamage + amount);
              }
  
@@ -206,7 +290,19 @@
          }
      }
  
-@@ -358,7 +392,7 @@
+@@ -322,6 +403,11 @@
+                 if (this.attemptDamageItem(amount, entityIn.getRNG(), entityIn instanceof EntityPlayerMP ? (EntityPlayerMP)entityIn : null))
+                 {
+                     entityIn.renderBrokenItemStack(this);
++                    // CraftBukkit start - Check for item breaking
++                    if (this.stackSize == 1 && entityIn instanceof EntityPlayer) {
++                        org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callPlayerItemBreakEvent((EntityPlayer) entityIn, this);
++                    }
++                    // CraftBukkit end
+                     this.shrink(1);
+ 
+                     if (entityIn instanceof EntityPlayer)
+@@ -358,7 +444,7 @@
  
      public boolean canHarvestBlock(IBlockState blockIn)
      {
@@ -215,7 +311,7 @@
      }
  
      public boolean interactWithEntity(EntityPlayer playerIn, EntityLivingBase entityIn, EnumHand hand)
-@@ -368,15 +402,30 @@
+@@ -368,15 +454,30 @@
  
      public ItemStack copy()
      {
@@ -251,7 +347,7 @@
      }
  
      public static boolean areItemStackTagsEqual(ItemStack stackA, ItemStack stackB)
-@@ -393,7 +442,7 @@
+@@ -393,7 +494,7 @@
          {
              return stackA.stackTagCompound == null && stackB.stackTagCompound != null
                     ? false
@@ -260,16 +356,16 @@
          }
      }
  
-@@ -427,7 +476,7 @@
+@@ -427,7 +528,7 @@
          {
              return this.stackTagCompound == null && other.stackTagCompound != null
                     ? false
 -                   : this.stackTagCompound == null || this.stackTagCompound.equals(other.stackTagCompound);
-+                   : this.stackTagCompound == null || this.stackTagCompound.equals(other.stackTagCompound) && this.areCapsCompatible(other);    
++                   : this.stackTagCompound == null || this.stackTagCompound.equals(other.stackTagCompound) && this.areCapsCompatible(other);
          }
      }
  
-@@ -796,6 +845,7 @@
+@@ -796,6 +897,7 @@
                                  I18n.translateToLocal("attribute.name." + entry.getKey())
                              )
                          );
@@ -277,7 +373,7 @@
                      }
                  }
              }
-@@ -871,6 +921,7 @@
+@@ -871,6 +973,7 @@
              }
          }
  
@@ -285,7 +381,7 @@
          return list;
      }
  
-@@ -880,6 +931,7 @@
+@@ -880,6 +983,7 @@
          return this.getItem().hasEffect(this);
      }
  
@@ -293,7 +389,23 @@
      public EnumRarity getRarity()
      {
          return this.getItem().getRarity(this);
-@@ -985,7 +1037,7 @@
+@@ -952,6 +1056,15 @@
+ 
+     public void setRepairCost(int cost)
+     {
++        // CraftBukkit start - remove RepairCost tag when 0 (SPIGOT-3945)
++        if (cost == 0) {
++            if (this.hasTagCompound()) {
++                this.stackTagCompound.removeTag("RepairCost");
++            }
++            return;
++        }
++        // CraftBukkit end
++
+         if (!this.hasTagCompound())
+         {
+             this.stackTagCompound = new NBTTagCompound();
+@@ -985,7 +1098,7 @@
          }
          else
          {
@@ -302,7 +414,22 @@
          }
  
          return multimap;
-@@ -1030,7 +1082,7 @@
+@@ -1015,6 +1128,14 @@
+         nbttaglist.appendTag(nbttagcompound);
+     }
+ 
++    @Deprecated
++    public void setItem(Item item) {
++        this.item = item;
++        // Update delegate as well
++        this.delegate = item.delegate;
++        this.setItemDamage(this.getItemDamage()); // CraftBukkit - Set data again to ensure it is filtered properly
++    }
++
+     public ITextComponent getTextComponent()
+     {
+         TextComponentString textcomponentstring = new TextComponentString(this.getDisplayName());
+@@ -1030,7 +1151,7 @@
          {
              NBTTagCompound nbttagcompound = this.writeToNBT(new NBTTagCompound());
              itextcomponent.getStyle().setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_ITEM, new TextComponentString(nbttagcompound.toString())));
@@ -311,11 +438,10 @@
          }
  
          return itextcomponent;
-@@ -1127,5 +1179,129 @@
-     public void shrink(int quantity)
+@@ -1128,4 +1249,140 @@
      {
          this.grow(-quantity);
-+    }
+     }
 +
 +    @Override
 +    public boolean hasCapability(net.minecraftforge.common.capabilities.Capability<?> capability, @Nullable net.minecraft.util.EnumFacing facing)
@@ -439,5 +565,17 @@
 +    public boolean doesSneakBypassUse(net.minecraft.world.IBlockAccess world, BlockPos pos, EntityPlayer player)
 +    {
 +        return this.isEmpty() || this.getItem().doesSneakBypassUse(this, world, pos, player);
-     }
++    }
++
++    // Spigot start
++    public static boolean fastMatches(ItemStack itemstack, ItemStack itemstack1) {
++        if (itemstack == null && itemstack1 == null) {
++            return true;
++        }
++        if (itemstack != null && itemstack1 != null) {
++            return itemstack.stackSize == itemstack1.stackSize && itemstack.item == itemstack1.item && itemstack.itemDamage == itemstack1.itemDamage;
++        }
++        return false;
++    }
++    // Spigot end
  }

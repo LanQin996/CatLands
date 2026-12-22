@@ -1,15 +1,58 @@
 --- before/net/minecraft/entity/monster/EntityZombie.java
 +++ after/net/minecraft/entity/monster/EntityZombie.java
-@@ -101,7 +101,7 @@
-         this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.23F);
-         this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(3.0);
-         this.getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(2.0);
+@@ -51,6 +51,10 @@
+ import net.minecraft.world.storage.loot.LootTableList;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.event.entity.CreatureSpawnEvent;
++import org.bukkit.event.entity.EntityCombustByEntityEvent;
++import org.bukkit.event.entity.EntityCombustEvent;
++import org.bukkit.event.entity.EntityTargetEvent;
+ 
+ public class EntityZombie extends EntityMob
+ {
+@@ -89,7 +93,7 @@
+         this.tasks.addTask(6, new EntityAIMoveThroughVillage(this, 1.0, false));
+         this.targetTasks.addTask(1, new EntityAIHurtByTarget(this, true, EntityPigZombie.class));
+         this.targetTasks.addTask(2, new EntityAINearestAttackableTarget<>(this, EntityPlayer.class, true));
+-        this.targetTasks.addTask(3, new EntityAINearestAttackableTarget<>(this, EntityVillager.class, false));
++        if (world.spigotConfig.zombieAggressiveTowardsVillager) this.targetTasks.addTask(3, new EntityAINearestAttackableTarget(this, EntityVillager.class, false)); // Spigot
+         this.targetTasks.addTask(3, new EntityAINearestAttackableTarget<>(this, EntityIronGolem.class, true));
+     }
+ 
+@@ -97,11 +101,11 @@
+     protected void applyEntityAttributes()
+     {
+         super.applyEntityAttributes();
+-        this.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(35.0);
+-        this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.23F);
+-        this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(3.0);
+-        this.getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(2.0);
 -        this.getAttributeMap().registerAttribute(SPAWN_REINFORCEMENTS_CHANCE).setBaseValue(this.rand.nextDouble() * 0.1F);
++        this.getEntityAttribute(SharedMonsterAttributes.FOLLOW_RANGE).setBaseValue(35.0D);
++        this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue((double)0.23F);
++        this.getEntityAttribute(SharedMonsterAttributes.ATTACK_DAMAGE).setBaseValue(3.0D);
++        this.getEntityAttribute(SharedMonsterAttributes.ARMOR).setBaseValue(2.0D);
 +        this.getAttributeMap().registerAttribute(SPAWN_REINFORCEMENTS_CHANCE).setBaseValue(this.rand.nextDouble() * net.minecraftforge.common.ForgeModContainer.zombieSummonBaseChance);
      }
  
      @Override
-@@ -250,15 +250,31 @@
+@@ -225,7 +229,13 @@
+ 
+                 if (flag)
+                 {
+-                    this.setFire(8);
++                    // this.setFire(8);
++                    EntityCombustEvent event = new EntityCombustEvent(this.getBukkitEntity(), 8);
++                    this.world.getServer().getPluginManager().callEvent(event);
++
++                    if (!event.isCancelled()) {
++                        this.setFire(event.getDuration());
++                    }
+                 }
+             }
+         }
+@@ -250,15 +260,31 @@
                  entitylivingbase = (EntityLivingBase)source.getTrueSource();
              }
  
@@ -46,7 +89,7 @@
  
                  for (int l = 0; l < 50; l++)
                  {
-@@ -266,7 +282,7 @@
+@@ -266,7 +292,7 @@
                      int j1 = j + MathHelper.getInt(this.rand, 7, 40) * MathHelper.getInt(this.rand, -1, 1);
                      int k1 = k + MathHelper.getInt(this.rand, 7, 40) * MathHelper.getInt(this.rand, -1, 1);
  
@@ -55,16 +98,50 @@
                              && this.world.getLightFromNeighbors(new BlockPos(i1, j1, k1)) < 10)
                      {
                          entityzombie.setPosition(i1, j1, k1);
-@@ -277,7 +293,7 @@
+@@ -276,11 +302,11 @@
+                                 && this.world.getCollisionBoxes(entityzombie, entityzombie.getEntityBoundingBox()).isEmpty()
                                  && !this.world.containsAnyLiquid(entityzombie.getEntityBoundingBox()))
                          {
-                             this.world.spawnEntity(entityzombie);
+-                            this.world.spawnEntity(entityzombie);
 -                            entityzombie.setAttackTarget(entitylivingbase);
-+                            if (entitylivingbase != null) entityzombie.setAttackTarget(entitylivingbase);
-                             entityzombie.onInitialSpawn(this.world.getDifficultyForLocation(new BlockPos(entityzombie)), null);
-                             this.getEntityAttribute(SPAWN_REINFORCEMENTS_CHANCE).applyModifier(new AttributeModifier("Zombie reinforcement caller charge", -0.05F, 0));
-                             entityzombie.getEntityAttribute(SPAWN_REINFORCEMENTS_CHANCE).applyModifier(new AttributeModifier("Zombie reinforcement callee charge", -0.05F, 0));
-@@ -468,7 +484,7 @@
+-                            entityzombie.onInitialSpawn(this.world.getDifficultyForLocation(new BlockPos(entityzombie)), null);
+-                            this.getEntityAttribute(SPAWN_REINFORCEMENTS_CHANCE).applyModifier(new AttributeModifier("Zombie reinforcement caller charge", -0.05F, 0));
+-                            entityzombie.getEntityAttribute(SPAWN_REINFORCEMENTS_CHANCE).applyModifier(new AttributeModifier("Zombie reinforcement callee charge", -0.05F, 0));
++                            this.world.addEntity(entityzombie, CreatureSpawnEvent.SpawnReason.REINFORCEMENTS);
++                            if (entitylivingbase != null) entityzombie.setGoalTarget(entitylivingbase, EntityTargetEvent.TargetReason.REINFORCEMENT_TARGET, true);
++                            entityzombie.onInitialSpawn(this.world.getDifficultyForLocation(new BlockPos(entityzombie)), (IEntityLivingData)null);
++                            this.getEntityAttribute(SPAWN_REINFORCEMENTS_CHANCE).applyModifier(new AttributeModifier("Zombie reinforcement caller charge", -0.05000000074505806D, 0));
++                            entityzombie.getEntityAttribute(SPAWN_REINFORCEMENTS_CHANCE).applyModifier(new AttributeModifier("Zombie reinforcement callee charge", -0.05000000074505806D, 0));
+                             break;
+                         }
+                     }
+@@ -306,7 +332,13 @@
+ 
+             if (this.getHeldItemMainhand().isEmpty() && this.isBurning() && this.rand.nextFloat() < f * 0.3F)
+             {
+-                entityIn.setFire(2 * (int)f);
++                // entityIn.setFire(2 * (int)f);
++                EntityCombustByEntityEvent event = new EntityCombustByEntityEvent(this.getBukkitEntity(), entityIn.getBukkitEntity(), 2 * (int) f); // PAIL: fixme
++                this.world.getServer().getPluginManager().callEvent(event);
++
++                if (!event.isCancelled()) {
++                    entityIn.setFire(event.getDuration());
++                }
+             }
+         }
+ 
+@@ -434,8 +466,8 @@
+                 entityzombievillager.setAlwaysRenderNameTag(entityvillager.getAlwaysRenderNameTag());
+             }
+ 
+-            this.world.spawnEntity(entityzombievillager);
+-            this.world.playEvent(null, 1026, new BlockPos(this), 0);
++            this.world.addEntity(entityzombievillager, CreatureSpawnEvent.SpawnReason.INFECTION);
++            this.world.playEvent((EntityPlayer)null, 1026, new BlockPos(this), 0);
+         }
+     }
+ 
+@@ -468,7 +500,7 @@
  
          if (livingdata == null)
          {
@@ -73,3 +150,29 @@
          }
  
          if (livingdata instanceof EntityZombie.GroupData)
+@@ -497,7 +529,7 @@
+                     entitychicken1.setLocationAndAngles(this.posX, this.posY, this.posZ, this.rotationYaw, 0.0F);
+                     entitychicken1.onInitialSpawn(difficulty, null);
+                     entitychicken1.setChickenJockey(true);
+-                    this.world.spawnEntity(entitychicken1);
++                    this.world.addEntity(entitychicken1, CreatureSpawnEvent.SpawnReason.MOUNT);
+                     this.startRiding(entitychicken1);
+                 }
+             }
+@@ -570,7 +602,7 @@
+     @Override
+     public void onDeath(DamageSource cause)
+     {
+-        super.onDeath(cause);
++        // super.onDeath(cause); // CraftBukkit - moved down
+ 
+         if (cause.getTrueSource() instanceof EntityCreeper)
+         {
+@@ -587,6 +619,7 @@
+                 }
+             }
+         }
++        super.onDeath(cause);
+     }
+ 
+     protected ItemStack getSkullDrop()

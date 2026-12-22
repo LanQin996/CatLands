@@ -59,7 +59,20 @@
          double d0 = 0.03125;
          this.depthBuffer = this.surfaceNoise.getRegion(this.depthBuffer, x * 16, z * 16, 16, 16, 0.0625, 0.0625, 1.0);
  
-@@ -397,6 +418,8 @@
+@@ -300,6 +321,12 @@
+                             f6 = 1.0F + f6 * 4.0F;
+                         }
+ 
++                        // CraftBukkit start - fix MC-54738
++                        if (f5 < -1.8F) {
++                            f5 = -1.8F;
++                        }
++                        // CraftBukkit end
++
+                         float f7 = this.biomeWeights[j1 + 2 + (k1 + 2) * 5] / (f5 + 2.0F);
+ 
+                         if (biome1.getBaseHeight() > biome.getBaseHeight())
+@@ -397,6 +424,8 @@
          boolean flag = false;
          ChunkPos chunkpos = new ChunkPos(x, z);
  
@@ -68,7 +81,7 @@
          if (this.mapFeaturesEnabled)
          {
              if (this.settings.useMineShafts)
-@@ -435,6 +458,7 @@
+@@ -435,6 +464,7 @@
                  && this.settings.useWaterLakes
                  && !flag
                  && this.rand.nextInt(this.settings.waterLakeChance) == 0)
@@ -76,7 +89,7 @@
          {
              int i1 = this.rand.nextInt(16) + 8;
              int j1 = this.rand.nextInt(256);
-@@ -443,6 +467,7 @@
+@@ -443,6 +473,7 @@
          }
  
          if (!flag && this.rand.nextInt(this.settings.lavaLakeChance / 10) == 0 && this.settings.useLavaLakes)
@@ -84,7 +97,7 @@
          {
              int i2 = this.rand.nextInt(16) + 8;
              int l2 = this.rand.nextInt(this.rand.nextInt(248) + 8);
-@@ -455,6 +480,7 @@
+@@ -455,6 +486,7 @@
          }
  
          if (this.settings.useDungeons)
@@ -92,7 +105,7 @@
          {
              for (int j2 = 0; j2 < this.settings.dungeonChance; j2++)
              {
-@@ -466,9 +492,12 @@
+@@ -466,9 +498,12 @@
          }
  
          biome.decorate(this.world, this.rand, new BlockPos(i, 0, j));
@@ -105,7 +118,7 @@
          for (int k2 = 0; k2 < 16; k2++)
          {
              for (int j3 = 0; j3 < 16; j3++)
-@@ -487,6 +516,9 @@
+@@ -487,6 +522,9 @@
                  }
              }
          }

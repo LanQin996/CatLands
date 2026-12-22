@@ -1,6 +1,15 @@
 --- before/net/minecraft/block/BlockFarmland.java
 +++ after/net/minecraft/block/BlockFarmland.java
-@@ -76,11 +76,7 @@
+@@ -18,6 +18,8 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
++import org.bukkit.event.entity.EntityInteractEvent;
+ 
+ public class BlockFarmland extends Block
+ {
+@@ -76,20 +78,36 @@
      @Override
      public void onFallenUpon(World worldIn, BlockPos pos, Entity entityIn, float fallDistance)
      {
@@ -9,11 +18,41 @@
 -                && entityIn instanceof EntityLivingBase
 -                && (entityIn instanceof EntityPlayer || worldIn.getGameRules().getBoolean("mobGriefing"))
 -                && entityIn.width * entityIn.width * entityIn.height > 0.512F)
++        super.onFallenUpon(worldIn, pos, entityIn, fallDistance); // CraftBukkit - moved here as game rules / events shouldn't affect fall damage.
 +        if (net.minecraftforge.common.ForgeHooks.onFarmlandTrample(worldIn, pos, Blocks.DIRT.getDefaultState(), fallDistance, entityIn)) // Forge: Move logic to Entity#canTrample
          {
++            org.bukkit.event.Cancellable cancellable;
++            if (entityIn instanceof EntityPlayer) {
++                cancellable = CraftEventFactory.callPlayerInteractEvent((EntityPlayer) entityIn, org.bukkit.event.block.Action.PHYSICAL, pos, null, null, null);
++            } else {
++                cancellable = new EntityInteractEvent(entityIn.getBukkitEntity(), worldIn.getWorld().getBlockAt(pos.getX(), pos.getY(), pos.getZ()));
++                worldIn.getServer().getPluginManager().callEvent((EntityInteractEvent) cancellable);
++            }
++
++            if (cancellable.isCancelled()) {
++                return;
++            }
++
++            if (CraftEventFactory.callEntityChangeBlockEvent(entityIn, pos, Blocks.DIRT, 0).isCancelled()) {
++                return;
++            }
              turnToDirt(worldIn, pos);
          }
-@@ -103,7 +99,7 @@
+ 
+-        super.onFallenUpon(worldIn, pos, entityIn, fallDistance);
++//        super.onFallenUpon(worldIn, pos, entityIn, fallDistance); // CraftBukkit - moved up
+     }
+ 
+     protected static void turnToDirt(World p_190970_0_, BlockPos worldIn)
+     {
++        org.bukkit.block.Block block = p_190970_0_.getWorld().getBlockAt(worldIn.getX(), worldIn.getY(), worldIn.getZ());
++        if (CraftEventFactory.callBlockFadeEvent(block, Blocks.DIRT).isCancelled()) {
++            return;
++        }
+         p_190970_0_.setBlockState(worldIn, Blocks.DIRT.getDefaultState());
+         AxisAlignedBB axisalignedbb = field_194405_c.offset(worldIn);
+ 
+@@ -103,7 +121,7 @@
      private boolean hasCrops(World worldIn, BlockPos pos)
      {
          Block block = worldIn.getBlockState(pos.up()).getBlock();
@@ -22,7 +61,7 @@
      }
  
      private boolean hasWater(World worldIn, BlockPos pos)
-@@ -116,7 +112,7 @@
+@@ -116,7 +134,7 @@
              }
          }
  

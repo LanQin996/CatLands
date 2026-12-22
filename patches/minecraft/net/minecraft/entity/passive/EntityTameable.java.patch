@@ -1,0 +1,14 @@
+--- before/net/minecraft/entity/passive/EntityTameable.java
++++ after/net/minecraft/entity/passive/EntityTameable.java
+@@ -238,6 +238,11 @@
+         return this.aiSit;
+     }
+ 
++    public void setAISit(EntityAISit aiSit)
++    {
++        this.aiSit = aiSit;
++    }
++
+     public boolean shouldAttackEntity(EntityLivingBase target, EntityLivingBase owner)
+     {
+         return true;

@@ -37,7 +37,7 @@
              if (!this.world.isRemote)
              {
 -                if (this.rand.nextInt(10) == 0)
-+                if (this.rand.nextInt(10) == 0 && !net.minecraftforge.event.ForgeEventFactory.onAnimalTame(this, player))
++                if (this.rand.nextInt(10) == 0 && !net.minecraftforge.event.ForgeEventFactory.onAnimalTame(this, player) && !org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callEntityTameEvent(this, player).isCancelled())
                  {
                      this.setTamedBy(player);
                      this.playTameEffect(true);
@@ -65,7 +65,17 @@
      @Override
      protected SoundEvent getHurtSound(DamageSource damageSourceIn)
      {
-@@ -535,33 +532,38 @@
+@@ -483,7 +480,8 @@
+         {
+             if (this.aiSit != null)
+             {
+-                this.aiSit.setSitting(false);
++                // CraftBukkit - moved into EntityLiving.damageEntity(DamageSource, float)
++                // this.aiSit.setSitting(false);
+             }
+ 
+             return super.attackEntityFrom(source, amount);
+@@ -535,33 +533,38 @@
  
      static
      {

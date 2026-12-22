@@ -1,0 +1,26 @@
+--- before/net/minecraft/entity/EntityCreature.java
++++ after/net/minecraft/entity/EntityCreature.java
+@@ -7,6 +7,7 @@
+ import net.minecraft.util.math.BlockPos;
+ import net.minecraft.util.math.Vec3d;
+ import net.minecraft.world.World;
++import org.bukkit.event.entity.EntityUnleashEvent;
+ 
+ public abstract class EntityCreature extends EntityLiving
+ {
+@@ -88,6 +89,7 @@
+             {
+                 if (f > 10.0F)
+                 {
++                    this.world.getServer().getPluginManager().callEvent(new EntityUnleashEvent(this.getBukkitEntity(), EntityUnleashEvent.UnleashReason.DISTANCE));
+                     this.clearLeashed(true, true);
+                 }
+ 
+@@ -98,6 +100,7 @@
+ 
+             if (f > 10.0F)
+             {
++                this.world.getServer().getPluginManager().callEvent(new EntityUnleashEvent(this.getBukkitEntity(), EntityUnleashEvent.UnleashReason.DISTANCE));
+                 this.clearLeashed(true, true);
+                 this.tasks.disableControlFlag(1);
+             }

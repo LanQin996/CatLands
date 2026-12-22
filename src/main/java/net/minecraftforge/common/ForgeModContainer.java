@@ -386,7 +386,7 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
         alwaysSetupTerrainOffThread = prop.getBoolean(false);
         prop.setLanguageKey("forge.configgui.alwaysSetupTerrainOffThread");
         propOrder.add(prop.getName());
-        
+
         prop = config.get(Configuration.CATEGORY_CLIENT, "allowEmissiveItems", true,
                 "Allow item rendering to detect emissive quads and draw them properly. This allows glowing blocks to look the same in item form, but incurs a very slight performance hit.");
         allowEmissiveItems = prop.getBoolean(true);
@@ -428,7 +428,7 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
         maxTooltipNBTListLength = prop.getInt(100);
         prop.setLanguageKey("forge.configgui.maxTooltipNBTListLength");
         propOrder.add(prop.getName());
-        
+
         prop = config.get(Configuration.CATEGORY_CLIENT, "parallelModelLoading", true,
             "Whether the models are loaded on more than one thread. Turning this off makes a start slower, but it is "
                 + "the way out when a mod's model loader does something that does not survive two threads.");
@@ -670,6 +670,7 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
         }
         ForgeChunkManager.captureConfig(evt.getModConfigurationDirectory());
         MinecraftForge.EVENT_BUS.register(this);
+        MinecraftForge.EVENT_BUS.register(new catserver.server.CatServerEventHandler()); // CatServer
 
         // TODO: Create own version checker instead
         if (!ForgeModContainer.disableVersionCheck)
@@ -823,7 +824,7 @@ public class ForgeModContainer extends DummyModContainer implements WorldAccessC
             return FMLForgePlugin.forgeLocation;
         }
     }
-    
+
     @Override
     public Class<?> getCustomResourcePackClass()
     {

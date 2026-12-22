@@ -1,6 +1,19 @@
 --- before/net/minecraft/entity/item/EntityArmorStand.java
 +++ after/net/minecraft/entity/item/EntityArmorStand.java
-@@ -58,7 +58,7 @@
+@@ -38,6 +38,12 @@
+ import net.minecraft.world.WorldServer;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.CraftEquipmentSlot;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack;
++import org.bukkit.entity.ArmorStand;
++import org.bukkit.entity.Player;
++import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
++import org.bukkit.inventory.EquipmentSlot;
+ 
+ public class EntityArmorStand extends EntityLivingBase
+ {
+@@ -58,7 +64,7 @@
      {
          public boolean apply(@Nullable Entity p_apply_1_)
          {
@@ -9,3 +22,309 @@
          }
      };
      private final NonNullList<ItemStack> handItems = NonNullList.withSize(2, ItemStack.EMPTY);
+@@ -67,12 +73,14 @@
+     public long punchCooldown;
+     private int disabledSlots;
+     private boolean wasMarker;
+-    private Rotations headRotation = DEFAULT_HEAD_ROTATION;
+-    private Rotations bodyRotation = DEFAULT_BODY_ROTATION;
+-    private Rotations leftArmRotation = DEFAULT_LEFTARM_ROTATION;
+-    private Rotations rightArmRotation = DEFAULT_RIGHTARM_ROTATION;
+-    private Rotations leftLegRotation = DEFAULT_LEFTLEG_ROTATION;
+-    private Rotations rightLegRotation = DEFAULT_RIGHTLEG_ROTATION;
++    public Rotations headRotation = DEFAULT_HEAD_ROTATION;
++    public Rotations bodyRotation = DEFAULT_BODY_ROTATION;
++    public Rotations leftArmRotation = DEFAULT_LEFTARM_ROTATION;
++    public Rotations rightArmRotation = DEFAULT_RIGHTARM_ROTATION;
++    public Rotations leftLegRotation = DEFAULT_LEFTLEG_ROTATION;
++    public Rotations rightLegRotation = DEFAULT_RIGHTLEG_ROTATION;
++
++    private java.util.ArrayList<org.bukkit.inventory.ItemStack> drops = new java.util.ArrayList<>(); // CatServer
+ 
+     public EntityArmorStand(World worldIn)
+     {
+@@ -87,7 +95,13 @@
+         this.setPosition(posX, posY, posZ);
+     }
+ 
++    // CraftBukkit start - SPIGOT-3607, SPIGOT-3637
+     @Override
++    public float getBukkitYaw() {
++        return this.rotationYaw;
++    }
++    // CraftBukkit end
++
+     protected final void setSize(float width, float height)
+     {
+         double d0 = this.posX;
+@@ -460,6 +474,19 @@
+         {
+             if (!itemstack.isEmpty() || (this.disabledSlots & 1 << p_184795_2_.getSlotIndex() + 16) == 0)
+             {
++                org.bukkit.inventory.ItemStack armorStandItem = CraftItemStack.asCraftMirror(itemstack);
++                org.bukkit.inventory.ItemStack playerHeldItem = CraftItemStack.asCraftMirror(p_184795_3_);
++
++                Player bukkitPlayer = (Player) player.getBukkitEntity();
++                ArmorStand self = (ArmorStand) this.getBukkitEntity();
++
++                EquipmentSlot slot = CraftEquipmentSlot.getSlot(p_184795_2_);
++                PlayerArmorStandManipulateEvent armorStandManipulateEvent = new PlayerArmorStandManipulateEvent(bukkitPlayer, self, playerHeldItem, armorStandItem, slot);
++                this.world.getServer().getPluginManager().callEvent(armorStandManipulateEvent);
++
++                if (armorStandManipulateEvent.isCancelled()) {
++                    return;
++                }
+                 if (player.capabilities.isCreativeMode && itemstack.isEmpty() && !p_184795_3_.isEmpty())
+                 {
+                     ItemStack itemstack2 = p_184795_3_.copy();
+@@ -485,89 +512,98 @@
+     @Override
+     public boolean attackEntityFrom(DamageSource source, float amount)
+     {
+-        if (this.world.isRemote || this.isDead)
+-        {
+-            return false;
+-        }
+-        else if (DamageSource.OUT_OF_WORLD.equals(source))
+-        {
+-            this.setDead();
+-            return false;
+-        }
+-        else if (this.isEntityInvulnerable(source) || this.canInteract || this.hasMarker())
+-        {
+-            return false;
+-        }
+-        else if (source.isExplosion())
+-        {
+-            this.dropContents();
+-            this.setDead();
+-            return false;
+-        }
+-        else if (DamageSource.IN_FIRE.equals(source))
+-        {
+-            if (this.isBurning())
+-            {
+-                this.damageArmorStand(0.15F);
+-            }
+-            else
+-            {
+-                this.setFire(5);
+-            }
+-
+-            return false;
+-        }
+-        else if (DamageSource.ON_FIRE.equals(source) && this.getHealth() > 0.5F)
+-        {
+-            this.damageArmorStand(4.0F);
+-            return false;
+-        }
+-        else
+-        {
+-            boolean flag = "arrow".equals(source.getDamageType());
+-            boolean flag1 = "player".equals(source.getDamageType());
+-
+-            if (!flag1 && !flag)
+-            {
++        if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.handleNonLivingEntityDamageEvent(this, source, amount)) {
++            return false;
++        }
++        if (!this.world.isRemote && !this.isDead)
++        {
++            if (DamageSource.OUT_OF_WORLD.equals(source))
++            {
++                this.onKillCommand();
+                 return false;
+             }
+-            else
++            else if (!this.isEntityInvulnerable(source) && !this.canInteract && !this.hasMarker())
+             {
+-                if (source.getImmediateSource() instanceof EntityArrow)
++                if (source.isExplosion())
+                 {
+-                    source.getImmediateSource().setDead();
++                    this.dropContents();
++                    this.onKillCommand();
++                    return false;
+                 }
++                else if (DamageSource.IN_FIRE.equals(source))
++                {
++                    if (this.isBurning())
++                    {
++                        this.damageArmorStand(0.15F);
++                    }
++                    else
++                    {
++                        this.setFire(5);
++                    }
+ 
+-                if (source.getTrueSource() instanceof EntityPlayer && !((EntityPlayer)source.getTrueSource()).capabilities.allowEdit)
+-                {
+                     return false;
+                 }
+-                else if (source.isCreativePlayer())
++                else if (DamageSource.ON_FIRE.equals(source) && this.getHealth() > 0.5F)
+                 {
+-                    this.playBrokenSound();
+-                    this.playParticles();
+-                    this.setDead();
++                    this.damageArmorStand(4.0F);
+                     return false;
+                 }
+                 else
+                 {
+-                    long i = this.world.getTotalWorldTime();
++                    boolean flag = "arrow".equals(source.getDamageType());
++                    boolean flag1 = "player".equals(source.getDamageType());
+ 
+-                    if (i - this.punchCooldown > 5L && !flag)
++                    if (!flag1 && !flag)
+                     {
+-                        this.world.setEntityState(this, (byte)32);
+-                        this.punchCooldown = i;
++                        return false;
+                     }
+                     else
+                     {
+-                        this.dropBlock();
+-                        this.playParticles();
+-                        this.setDead();
++                        if (source.getImmediateSource() instanceof EntityArrow)
++                        {
++                            source.getImmediateSource().setDead();
++                        }
++
++                        if (source.getTrueSource() instanceof EntityPlayer && !((EntityPlayer)source.getTrueSource()).capabilities.allowEdit)
++                        {
++                            return false;
++                        }
++                        else if (source.isCreativePlayer())
++                        {
++                            this.playBrokenSound();
++                            this.playParticles();
++                            this.onKillCommand();
++                            return false;
++                        }
++                        else
++                        {
++                            long i = this.world.getTotalWorldTime();
++
++                            if (i - this.punchCooldown > 5L && !flag)
++                            {
++                                this.world.setEntityState(this, (byte)32);
++                                this.punchCooldown = i;
++                            }
++                            else
++                            {
++                                this.dropBlock();
++                                this.playParticles();
++                                this.onKillCommand();
++                            }
++
++                            return false;
++                        }
+                     }
+-
+-                    return false;
+                 }
+             }
++            else
++            {
++                return false;
++            }
++        }
++        else
++        {
++            return false;
+         }
+     }
+ 
+@@ -633,7 +669,7 @@
+         if (f <= 0.5F)
+         {
+             this.dropContents();
+-            this.setDead();
++            this.onKillCommand();
+         }
+         else
+         {
+@@ -643,7 +679,8 @@
+ 
+     private void dropBlock()
+     {
+-        Block.spawnAsEntity(this.world, new BlockPos(this), new ItemStack(Items.ARMOR_STAND));
++//        Block.spawnAsEntity(this.world, new BlockPos(this), new ItemStack(Items.ARMOR_STAND));
++        drops.add(org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack.asBukkitCopy(new ItemStack(Items.ARMOR_STAND))); // CraftBukkit - add to drops
+         this.dropContents();
+     }
+ 
+@@ -657,7 +694,8 @@
+ 
+             if (!itemstack.isEmpty())
+             {
+-                Block.spawnAsEntity(this.world, new BlockPos(this).up(), itemstack);
++//                Block.spawnAsEntity(this.world, (new BlockPos(this)).up(), itemstack);
++                drops.add(org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack.asBukkitCopy(itemstack)); // CraftBukkit - add to drops
+                 this.handItems.set(i, ItemStack.EMPTY);
+             }
+         }
+@@ -668,7 +706,8 @@
+ 
+             if (!itemstack1.isEmpty())
+             {
+-                Block.spawnAsEntity(this.world, new BlockPos(this).up(), itemstack1);
++//                Block.spawnAsEntity(this.world, (new BlockPos(this)).up(), itemstack1);
++                drops.add(org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack.asBukkitCopy(itemstack1)); // CraftBukkit - add to drops
+                 this.armorItems.set(j, ItemStack.EMPTY);
+             }
+         }
+@@ -813,7 +852,14 @@
+     @Override
+     public void onKillCommand()
+     {
++        org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callEntityDeathEvent(this, drops); // CraftBukkit - call event
+         this.setDead();
++        // CatServer start
++        for (EntityItem item : capturedDrops)
++        {
++            world.spawnEntity(item);
++        }
++        // CatServer end
+     }
+ 
+     @Override
+@@ -828,7 +874,7 @@
+         return this.hasMarker() ? EnumPushReaction.IGNORE : super.getPushReaction();
+     }
+ 
+-    private void setSmall(boolean small)
++    public void setSmall(boolean small)
+     {
+         this.dataManager.set(STATUS, this.setBit(this.dataManager.get(STATUS), 1, small));
+         this.setSize(0.5F, 1.975F);
+@@ -839,7 +885,7 @@
+         return (this.dataManager.get(STATUS) & 1) != 0;
+     }
+ 
+-    private void setShowArms(boolean showArms)
++    public void setShowArms(boolean showArms)
+     {
+         this.dataManager.set(STATUS, this.setBit(this.dataManager.get(STATUS), 4, showArms));
+     }
+@@ -849,7 +895,7 @@
+         return (this.dataManager.get(STATUS) & 4) != 0;
+     }
+ 
+-    private void setNoBasePlate(boolean noBasePlate)
++    public void setNoBasePlate(boolean noBasePlate)
+     {
+         this.dataManager.set(STATUS, this.setBit(this.dataManager.get(STATUS), 8, noBasePlate));
+     }
+@@ -859,7 +905,7 @@
+         return (this.dataManager.get(STATUS) & 8) != 0;
+     }
+ 
+-    private void setMarker(boolean marker)
++    public void setMarker(boolean marker)
+     {
+         this.dataManager.set(STATUS, this.setBit(this.dataManager.get(STATUS), 16, marker));
+         this.setSize(0.5F, 1.975F);

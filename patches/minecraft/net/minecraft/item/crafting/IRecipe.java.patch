@@ -1,8 +1,10 @@
 --- before/net/minecraft/item/crafting/IRecipe.java
 +++ after/net/minecraft/item/crafting/IRecipe.java
-@@ -4,21 +4,21 @@
+@@ -3,22 +3,23 @@
+ import net.minecraft.inventory.InventoryCrafting;
  import net.minecraft.item.ItemStack;
  import net.minecraft.util.NonNullList;
++import net.minecraft.util.ResourceLocation;
  import net.minecraft.world.World;
 -import net.minecraftforge.fml.relauncher.Side;
 -import net.minecraftforge.fml.relauncher.SideOnly;
@@ -27,7 +29,7 @@
  
  default NonNullList<Ingredient> getIngredients()
      {
-@@ -30,7 +30,6 @@
+@@ -30,9 +31,12 @@
          return false;
      }
  
@@ -35,3 +37,9 @@
  default String getGroup()
      {
          return "";
+     }
++
++    default org.bukkit.inventory.Recipe toBukkitRecipe() { return new catserver.server.inventory.CustomModRecipe(this, this.getRegistryName()); }
++
++    default void setKey(ResourceLocation key) {}
+ }

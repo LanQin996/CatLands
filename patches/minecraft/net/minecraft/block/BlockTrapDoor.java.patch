@@ -1,6 +1,35 @@
 --- before/net/minecraft/block/BlockTrapDoor.java
 +++ after/net/minecraft/block/BlockTrapDoor.java
-@@ -298,14 +298,26 @@
+@@ -23,6 +23,7 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.event.block.BlockRedstoneEvent;
+ 
+ public class BlockTrapDoor extends Block
+ {
+@@ -151,7 +152,19 @@
+ 
+             if (flag || blockIn.getDefaultState().canProvidePower())
+             {
+-                boolean flag1 = state.getValue(OPEN);
++                org.bukkit.World bworld = worldIn.getWorld();
++                org.bukkit.block.Block bblock = bworld.getBlockAt(pos.getX(), pos.getY(), pos.getZ());
++
++                int power = bblock.getBlockPower();
++                int oldPower = state.getValue(OPEN) ? 15 : 0;
++
++                if (oldPower == 0 ^ power == 0 || blockIn.getDefaultState().hasComparatorInputOverride()) {
++                    BlockRedstoneEvent eventRedstone = new BlockRedstoneEvent(bblock, oldPower, power);
++                    worldIn.getServer().getPluginManager().callEvent(eventRedstone);
++                    flag = eventRedstone.getNewCurrent() > 0;
++                }
++
++                boolean flag1 = ((Boolean)state.getValue(OPEN)).booleanValue();
+ 
+                 if (flag1 != flag)
+                 {
+@@ -298,14 +311,26 @@
                 : BlockFaceShape.UNDEFINED;
      }
  

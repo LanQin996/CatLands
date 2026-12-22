@@ -1,6 +1,24 @@
 --- before/net/minecraft/network/datasync/EntityDataManager.java
 +++ after/net/minecraft/network/datasync/EntityDataManager.java
-@@ -38,7 +38,7 @@
+@@ -10,6 +10,8 @@
+ import java.util.concurrent.locks.ReadWriteLock;
+ import java.util.concurrent.locks.ReentrantReadWriteLock;
+ import javax.annotation.Nullable;
++
++import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+ import net.minecraft.crash.CrashReport;
+ import net.minecraft.crash.CrashReportCategory;
+ import net.minecraft.entity.Entity;
+@@ -26,7 +28,7 @@
+     private static final Logger LOGGER = LogManager.getLogger();
+     private static final Map < Class <? extends Entity > , Integer > NEXT_ID_MAP = Maps.newHashMap();
+     private final Entity entity;
+-    private final Map < Integer, EntityDataManager.DataEntry<? >> entries = Maps.newHashMap();
++    private final Map < Integer, DataEntry<? >> entries = new Int2ObjectOpenHashMap<>(); // Paper
+     private final ReadWriteLock lock = new ReentrantReadWriteLock();
+     private boolean empty = true;
+     private boolean dirty;
+@@ -38,7 +40,7 @@
  
      public static <T> DataParameter<T> createKey(Class <? extends Entity > clazz, DataSerializer<T> serializer)
      {
@@ -9,7 +27,7 @@
          {
              try
              {
-@@ -46,7 +46,9 @@
+@@ -46,7 +48,9 @@
  
                  if (!oclass.equals(clazz))
                  {
@@ -20,7 +38,7 @@
                  }
              }
              catch (ClassNotFoundException classnotfoundexception)
-@@ -79,9 +81,11 @@
+@@ -79,9 +83,11 @@
              j = i;
          }
  
@@ -34,7 +52,7 @@
          }
          else
          {
-@@ -307,6 +311,10 @@
+@@ -307,6 +313,10 @@
              if (dataentry1 != null)
              {
                  this.setEntryValue(dataentry1, dataentry);

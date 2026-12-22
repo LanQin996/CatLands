@@ -1,6 +1,23 @@
 --- before/net/minecraft/entity/monster/EntityZombieVillager.java
 +++ after/net/minecraft/entity/monster/EntityZombieVillager.java
-@@ -54,11 +54,14 @@
+@@ -19,6 +19,7 @@
+ import net.minecraft.network.datasync.DataSerializers;
+ import net.minecraft.network.datasync.EntityDataManager;
+ import net.minecraft.potion.PotionEffect;
++import net.minecraft.server.MinecraftServer;
+ import net.minecraft.util.DamageSource;
+ import net.minecraft.util.EnumHand;
+ import net.minecraft.util.ResourceLocation;
+@@ -38,6 +39,8 @@
+     private int conversionTime;
+     private UUID converstionStarter;
+ 
++    private int lastTick = catserver.server.CatServer.getCurrentTick(); // CatServer - implement realtime
++
+     public EntityZombieVillager(World worldIn)
+     {
+         super(worldIn);
+@@ -54,11 +57,14 @@
      public void setProfession(int profession)
      {
          this.dataManager.set(PROFESSION, profession);
@@ -16,7 +33,7 @@
      }
  
      public static void registerFixesZombieVillager(DataFixer fixer)
-@@ -71,6 +74,7 @@
+@@ -71,6 +77,7 @@
      {
          super.writeEntityToNBT(compound);
          compound.setInteger("Profession", this.getProfession());
@@ -24,7 +41,7 @@
          compound.setInteger("ConversionTime", this.isConverting() ? this.conversionTime : -1);
  
          if (this.converstionStarter != null)
-@@ -84,6 +88,12 @@
+@@ -84,6 +91,12 @@
      {
          super.readEntityFromNBT(compound);
          this.setProfession(compound.getInteger("Profession"));
@@ -37,7 +54,7 @@
  
          if (compound.hasKey("ConversionTime", 99) && compound.getInteger("ConversionTime") > -1)
          {
-@@ -97,7 +107,7 @@
+@@ -97,7 +110,7 @@
      @Override
      public IEntityLivingData onInitialSpawn(DifficultyInstance difficulty, @Nullable IEntityLivingData livingdata)
      {
@@ -46,7 +63,28 @@
          return super.onInitialSpawn(difficulty, livingdata);
      }
  
-@@ -195,7 +205,7 @@
+@@ -107,6 +120,11 @@
+         if (!this.world.isRemote && this.isConverting())
+         {
+             int i = this.getConversionProgress();
++            // CraftBukkit start - Use wall time instead of ticks for villager conversion
++            int elapsedTicks = catserver.server.CatServer.getCurrentTick() - this.lastTick; // CatServer - implement realtime
++            this.lastTick = catserver.server.CatServer.getCurrentTick(); // CatServer - implement realtime
++            i *= elapsedTicks;
++            // CraftBukkit end
+             this.conversionTime -= i;
+ 
+             if (this.conversionTime <= 0)
+@@ -144,7 +162,7 @@
+     }
+ 
+     @Override
+-    protected boolean canDespawn()
++    public boolean canDespawn()
+     {
+         return !this.isConverting();
+     }
+@@ -195,7 +213,7 @@
      {
          EntityVillager entityvillager = new EntityVillager(this.world);
          entityvillager.copyLocationAndAnglesFrom(this);
@@ -55,7 +93,16 @@
          entityvillager.finalizeMobSpawn(this.world.getDifficultyForLocation(new BlockPos(entityvillager)), null, false);
          entityvillager.setLookingForHome();
  
-@@ -307,4 +317,37 @@
+@@ -213,7 +231,7 @@
+             entityvillager.setAlwaysRenderNameTag(this.getAlwaysRenderNameTag());
+         }
+ 
+-        this.world.spawnEntity(entityvillager);
++        this.world.addEntity(entityvillager, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.CURED);
+ 
+         if (this.converstionStarter != null)
+         {
+@@ -307,4 +325,37 @@
      {
          return ItemStack.EMPTY;
      }

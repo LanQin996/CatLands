@@ -1,6 +1,32 @@
 --- before/net/minecraft/entity/item/EntityFallingBlock.java
 +++ after/net/minecraft/entity/item/EntityFallingBlock.java
-@@ -177,6 +177,7 @@
+@@ -31,6 +31,7 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
+ 
+ public class EntityFallingBlock extends Entity
+ {
+@@ -38,7 +39,7 @@
+     public int fallTime;
+     public boolean shouldDropItem = true;
+     private boolean dontSetBlock;
+-    private boolean hurtEntities;
++    public boolean hurtEntities;
+     private int fallHurtMax = 40;
+     private float fallHurtAmount = 2.0F;
+     public NBTTagCompound tileEntityData;
+@@ -119,7 +120,7 @@
+             {
+                 BlockPos blockpos = new BlockPos(this);
+ 
+-                if (this.world.getBlockState(blockpos).getBlock() == block)
++                if (this.world.getBlockState(blockpos).getBlock() == block && !CraftEventFactory.callEntityChangeBlockEvent(this, blockpos, Blocks.AIR, 0).isCancelled())
+                 {
+                     this.world.setBlockToAir(blockpos);
+                 }
+@@ -177,13 +178,14 @@
                  {
                      IBlockState iblockstate = this.world.getBlockState(blockpos1);
  
@@ -8,16 +34,29 @@
                      if (!flag1
                              && BlockFalling.canFallThrough(
                                  this.world.getBlockState(new BlockPos(this.posX, this.posY - 0.01F, this.posZ))
-@@ -196,7 +197,7 @@
+                             ))
+                     {
+                         this.onGround = false;
+-                        return;
++                        // return; // CraftBukkit
+                     }
+ 
+                     this.motionX *= 0.7F;
+@@ -196,16 +198,18 @@
  
                          if (!this.dontSetBlock)
                          {
 -                            if (this.world.mayPlace(block, blockpos1, true, EnumFacing.UP, null)
-+                            if (this.world.mayPlace(block, blockpos1, true, EnumFacing.UP, this)
-                                     && (flag1 || !BlockFalling.canFallThrough(this.world.getBlockState(blockpos1.down())))
-                                     && this.world.setBlockState(blockpos1, this.fallTile, 3))
+-                                    && (flag1 || !BlockFalling.canFallThrough(this.world.getBlockState(blockpos1.down())))
+-                                    && this.world.setBlockState(blockpos1, this.fallTile, 3))
++                            if (this.world.mayPlace(block, blockpos1, true, EnumFacing.UP, this) && (flag1 || !BlockFalling.canFallThrough(this.world.getBlockState(blockpos1.down())))/* && this.world.setBlockState(blockpos1, this.fallTile, 3)*/)
                              {
-@@ -205,7 +206,7 @@
++                                if (CraftEventFactory.callEntityChangeBlockEvent(this, blockpos1, this.fallTile.getBlock(), this.fallTile.getBlock().getMetaFromState(this.fallTile)).isCancelled()) {
++                                    return;
++                                }
++                                this.world.setBlockState(blockpos1, this.fallTile, 3);
+                                 if (block instanceof BlockFalling)
+                                 {
                                      ((BlockFalling)block).onEndFalling(this.world, blockpos1, this.fallTile, iblockstate);
                                  }
  
@@ -26,3 +65,14 @@
                                  {
                                      TileEntity tileentity = this.world.getTileEntity(blockpos1);
  
+@@ -264,7 +268,9 @@
+ 
+                 for (Entity entity : list)
+                 {
+-                    entity.attackEntityFrom(damagesource, Math.min(MathHelper.floor(i * this.fallHurtAmount), this.fallHurtMax));
++                    CraftEventFactory.entityDamage = this;
++                    entity.attackEntityFrom(damagesource, (float)Math.min(MathHelper.floor((float)i * this.fallHurtAmount), this.fallHurtMax));
++                    CraftEventFactory.entityDamage = null;
+                 }
+ 
+                 if (flag && this.rand.nextFloat() < 0.05F + i * 0.05)

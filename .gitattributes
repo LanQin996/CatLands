@@ -1,0 +1,4 @@
+# Preserve unified diff context (including the single space on an empty context line).
+*.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof,-space-before-tab
+gradlew text eol=lf
+gradlew.bat text eol=crlf

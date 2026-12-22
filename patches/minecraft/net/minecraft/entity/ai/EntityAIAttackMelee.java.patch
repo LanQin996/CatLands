@@ -29,7 +29,15 @@
              this.path = this.attacker.getNavigator().getPathToEntityLiving(entitylivingbase);
              return this.path != null
                     ? true
-@@ -122,6 +137,23 @@
+@@ -105,6 +120,7 @@
+     public void updateTask()
+     {
+         EntityLivingBase entitylivingbase = this.attacker.getAttackTarget();
++        if (entitylivingbase == null) return; // CatServer - fix NPE
+         this.attacker.getLookHelper().setLookPositionWithEntity(entitylivingbase, 30.0F, 30.0F);
+         double d0 = this.attacker
+                     .getDistanceSq(entitylivingbase.posX, entitylivingbase.getEntityBoundingBox().minY, entitylivingbase.posZ);
+@@ -122,6 +138,23 @@
              this.targetY = entitylivingbase.getEntityBoundingBox().minY;
              this.targetZ = entitylivingbase.posZ;
              this.delayCounter = 4 + this.attacker.getRNG().nextInt(7);

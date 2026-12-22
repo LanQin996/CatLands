@@ -1,15 +1,17 @@
 --- before/net/minecraft/block/BlockLeaves.java
 +++ after/net/minecraft/block/BlockLeaves.java
-@@ -17,7 +17,7 @@
+@@ -16,8 +16,9 @@
+ import net.minecraft.world.World;
  import net.minecraftforge.fml.relauncher.Side;
  import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.event.block.LeavesDecayEvent;
  
 -public abstract class BlockLeaves extends Block
 +public abstract class BlockLeaves extends Block implements net.minecraftforge.common.IShearable
  {
      public static final PropertyBool DECAYABLE = PropertyBool.create("decayable");
      public static final PropertyBool CHECK_DECAY = PropertyBool.create("check_decay");
-@@ -54,9 +54,9 @@
+@@ -54,9 +55,9 @@
                          BlockPos blockpos = pos.add(j1, k1, l1);
                          IBlockState iblockstate = worldIn.getBlockState(blockpos);
  
@@ -21,7 +23,7 @@
                          }
                      }
                  }
-@@ -85,7 +85,8 @@
+@@ -85,7 +86,8 @@
                      this.surroundings = new int[32768];
                  }
  
@@ -31,7 +33,7 @@
                  {
                      BlockPos.MutableBlockPos blockpos$mutableblockpos = new BlockPos.MutableBlockPos();
  
-@@ -98,9 +99,9 @@
+@@ -98,9 +100,9 @@
                                  IBlockState iblockstate = worldIn.getBlockState(blockpos$mutableblockpos.setPos(k + i2, l + j2, i1 + k2));
                                  Block block = iblockstate.getBlock();
  
@@ -43,7 +45,40 @@
                                      {
                                          this.surroundings[(i2 + 16) * 1024 + (j2 + 16) * 32 + k2 + 16] = -2;
                                      }
-@@ -213,40 +214,7 @@
+@@ -177,6 +179,18 @@
+         }
+     }
+ 
++    private void destroy(World worldIn, BlockPos pos)
++    {
++        LeavesDecayEvent event = new LeavesDecayEvent(worldIn.getWorld().getBlockAt(pos.getX(), pos.getY(), pos.getZ()));
++        worldIn.getServer().getPluginManager().callEvent(event);
++
++        if (event.isCancelled() || worldIn.getBlockState(pos).getBlock() != this) {
++            return;
++        }
++        this.dropBlockAsItem(worldIn, pos, worldIn.getBlockState(pos), 0);
++        worldIn.setBlockToAir(pos);
++    }
++
+     @SideOnly(Side.CLIENT)
+     @Override
+     public void randomDisplayTick(IBlockState stateIn, World worldIn, BlockPos pos, Random rand)
+@@ -192,13 +206,6 @@
+         }
+     }
+ 
+-    private void destroy(World worldIn, BlockPos pos)
+-    {
+-        this.dropBlockAsItem(worldIn, pos, worldIn.getBlockState(pos), 0);
+-        worldIn.setBlockToAir(pos);
+-    }
+-
+-    @Override
+     public int quantityDropped(Random random)
+     {
+         return random.nextInt(20) == 0 ? 1 : 0;
+@@ -213,40 +220,7 @@
      @Override
      public void dropBlockAsItemWithChance(World worldIn, BlockPos pos, IBlockState state, float chance, int fortune)
      {
@@ -85,7 +120,7 @@
      }
  
      protected void dropApple(World worldIn, BlockPos pos, IBlockState state, int chance)
-@@ -284,6 +252,60 @@
+@@ -284,6 +258,60 @@
      }
  
      public abstract BlockPlanks.EnumType getWoodType(int meta);
@@ -95,7 +130,7 @@
 +    {
 +        return true;
 +    }
-+    
++
 +    @Override
 +    public boolean isLeaves(IBlockState state, IBlockAccess world, BlockPos pos)
 +    {

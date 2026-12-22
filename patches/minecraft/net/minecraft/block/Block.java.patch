@@ -109,7 +109,7 @@
      }
  
      public final void dropBlockAsItem(World worldIn, BlockPos pos, IBlockState state, int fortune)
-@@ -581,20 +578,16 @@
+@@ -581,20 +578,17 @@
  
      public void dropBlockAsItemWithChance(World worldIn, BlockPos pos, IBlockState state, float chance, int fortune)
      {
@@ -124,7 +124,8 @@
 +            for (ItemStack drop : drops)
              {
 -                if (!(worldIn.rand.nextFloat() > chance))
-+                if (worldIn.rand.nextFloat() <= chance)
++                // CraftBukkit - <= to < to allow for plugins to completely disable block drops from explosions
++                if (worldIn.rand.nextFloat() < chance)
                  {
 -                    Item item = this.getItemDropped(state, worldIn.rand, fortune);
 -
@@ -136,7 +137,7 @@
                  }
              }
          }
-@@ -602,8 +595,13 @@
+@@ -602,8 +596,13 @@
  
      public static void spawnAsEntity(World worldIn, BlockPos pos, ItemStack stack)
      {
@@ -151,7 +152,21 @@
              float f = 0.5F;
              double d0 = worldIn.rand.nextFloat() * 0.5F + 0.25;
              double d1 = worldIn.rand.nextFloat() * 0.5F + 0.25;
-@@ -636,6 +634,7 @@
+@@ -612,7 +611,12 @@
+                 worldIn, pos.getX() + d0, pos.getY() + d1, pos.getZ() + d2, stack
+             );
+             entityitem.setDefaultPickupDelay();
+-            worldIn.spawnEntity(entityitem);
++            // CaptureDrops Patch
++            if (worldIn.captureDrops != null) {
++                worldIn.captureDrops.add(entityitem);
++            } else {
++                worldIn.spawnEntity(entityitem);
++            }
+         }
+     }
+ 
+@@ -636,6 +640,7 @@
          return 0;
      }
  
@@ -159,7 +174,7 @@
      public float getExplosionResistance(Entity exploder)
      {
          return this.blockResistance / 5.0F;
-@@ -680,7 +679,7 @@
+@@ -680,7 +685,7 @@
  
      public boolean canPlaceBlockAt(World worldIn, BlockPos pos)
      {
@@ -168,7 +183,7 @@
      }
  
      public boolean onBlockActivated(
-@@ -702,6 +701,8 @@
+@@ -702,6 +707,8 @@
      {
      }
  
@@ -177,7 +192,7 @@
      public IBlockState getStateForPlacement(
          World worldIn,
          BlockPos pos,
-@@ -754,21 +755,35 @@
+@@ -754,21 +761,35 @@
          player.addStat(StatList.getBlockStats(this));
          player.addExhaustion(0.005F);
  
@@ -216,7 +231,7 @@
      }
  
      protected ItemStack getSilkTouchDrop(IBlockState state)
-@@ -854,6 +869,7 @@
+@@ -854,6 +875,7 @@
          entityIn.motionY = 0.0;
      }
  
@@ -224,7 +239,7 @@
      public ItemStack getItem(World worldIn, BlockPos pos, IBlockState state)
      {
          return new ItemStack(Item.getItemFromBlock(this), 1, this.damageDropped(state));
-@@ -967,6 +983,7 @@
+@@ -967,6 +989,7 @@
          }
      }
  
@@ -232,7 +247,7 @@
      public SoundType getSoundType()
      {
          return this.blockSoundType;
-@@ -983,6 +1000,1388 @@
+@@ -983,6 +1006,1388 @@
      {
      }
  
@@ -1405,7 +1420,7 @@
 +     {
 +         return null;
 +     }
-+     
++
 +     /**
 +      * Called when entities are moving to check if they are inside a liquid
 +      *
@@ -1419,10 +1434,10 @@
 +     {
 +         return null;
 +     }
-+     
++
 +     /**
 +      * Called when entities are swimming in the given liquid and returns the relative height (used by {@link net.minecraft.entity.item.EntityBoat})
-+      * 
++      *
 +      * @param world world that is being tested.
 +      * @param pos block thats being tested.
 +      * @param state state at world/pos
@@ -1621,7 +1636,7 @@
      public static void registerBlocks()
      {
          registerBlock(0, AIR_ID, new BlockAir().setTranslationKey("air"));
-@@ -1509,7 +2908,7 @@
+@@ -1509,7 +2914,7 @@
              "quartz_stairs",
              new BlockStairs(block11.getDefaultState().withProperty(BlockQuartz.VARIANT, BlockQuartz.EnumType.DEFAULT)).setTranslationKey("stairsQuartz")
          );
@@ -1630,12 +1645,10 @@
          registerBlock(158, "dropper", new BlockDropper().setHardness(3.5F).setSoundType(SoundType.STONE).setTranslationKey("dropper"));
          registerBlock(
              159,
-@@ -1925,28 +3324,6 @@
-                 }
- 
+@@ -1927,28 +3332,6 @@
                  block15.useNeighborBrightness = flag;
--            }
--        }
+             }
+         }
 -
 -        Set<Block> set = Sets.newHashSet(REGISTRY.getObject(new ResourceLocation("tripwire")));
 -
@@ -1656,6 +1669,29 @@
 -                    int k = REGISTRY.getIDForObject(block16) << 4 | block16.getMetaFromState(iblockstate);
 -                    BLOCK_STATE_IDS.put(iblockstate, k);
 -                }
-             }
-         }
+-            }
+-        }
      }
+ 
+     private static void registerBlock(int id, ResourceLocation textualID, Block block_)
+@@ -1960,8 +3343,18 @@
+     {
+         registerBlock(id, new ResourceLocation(textualID), block_);
+     }
+-
+-    public enum EnumOffsetType
++    // Spigot start
++    public static float range(float min, float value, float max) {
++        if (value < min) {
++            return min;
++        }
++        if (value > max) {
++            return max;
++        }
++        return value;
++    }
++    // Spigot end
++    public static enum EnumOffsetType
+     {
+         NONE,
+         XZ,

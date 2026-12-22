@@ -1,6 +1,23 @@
 --- before/net/minecraft/server/dedicated/ServerHangWatchdog.java
 +++ after/net/minecraft/server/dedicated/ServerHangWatchdog.java
-@@ -47,7 +47,7 @@
+@@ -22,6 +22,7 @@
+     private static final Logger LOGGER = LogManager.getLogger();
+     private final DedicatedServer server;
+     private final long maxTickTime;
++    private boolean firstRun = true;
+ 
+     public ServerHangWatchdog(DedicatedServer server)
+     {
+@@ -38,7 +39,7 @@
+             long j = MinecraftServer.getCurrentTimeMillis();
+             long k = j - i;
+ 
+-            if (k > this.maxTickTime)
++            if (k > this.maxTickTime && !this.firstRun)
+             {
+                 LOGGER.fatal(
+                     "A single server tick took {} seconds (should be max {})", String.format("%.2f", (float)k / 1000.0F), String.format("%.2f", 0.05F)
+@@ -47,7 +48,7 @@
                  ThreadMXBean threadmxbean = ManagementFactory.getThreadMXBean();
                  ThreadInfo[] athreadinfo = threadmxbean.dumpAllThreads(true, true);
                  StringBuilder stringbuilder = new StringBuilder();
@@ -9,3 +26,12 @@
  
                  for (ThreadInfo threadinfo : athreadinfo)
                  {
+@@ -80,6 +81,8 @@
+ 
+                 this.scheduleHalt();
+             }
++
++            this.firstRun = false;
+ 
+             try
+             {

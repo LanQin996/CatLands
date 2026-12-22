@@ -9,6 +9,15 @@
  {
      public EntityMooshroom(World worldIn)
      {
+@@ -30,7 +30,7 @@
+         EntityLiving.registerFixesMob(fixer, EntityMooshroom.class);
+     }
+ 
+-    @Override
++    // TODO: Implement PlayerShearEntityEvent
+     public boolean processInteract(EntityPlayer player, EnumHand hand)
+     {
+         ItemStack itemstack = player.getHeldItem(hand);
 @@ -50,7 +50,7 @@
  
              return true;

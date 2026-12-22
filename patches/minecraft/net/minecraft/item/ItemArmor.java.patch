@@ -1,6 +1,44 @@
 --- before/net/minecraft/item/ItemArmor.java
 +++ after/net/minecraft/item/ItemArmor.java
-@@ -206,7 +206,9 @@
+@@ -28,6 +28,8 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack;
++import org.bukkit.event.block.BlockDispenseEvent;
+ 
+ public class ItemArmor extends Item
+ {
+@@ -78,6 +80,28 @@
+             EntityLivingBase entitylivingbase = list.get(0);
+             EntityEquipmentSlot entityequipmentslot = EntityLiving.getSlotForItemStack(stack);
+             ItemStack itemstack = stack.splitStack(1);
++            World world = blockSource.getWorld();
++            org.bukkit.block.Block block = world.getWorld().getBlockAt(blockSource.getBlockPos().getX(), blockSource.getBlockPos().getY(), blockSource.getBlockPos().getZ());
++            CraftItemStack craftItem = CraftItemStack.asCraftMirror(itemstack);
++
++            BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(0, 0, 0));
++            world.getServer().getPluginManager().callEvent(event);
++
++            if (event.isCancelled()) {
++                itemstack.grow(1);
++                return itemstack;
++            }
++
++            if (!event.getItem().equals(craftItem)) {
++                itemstack.grow(1);
++                // Chain to handler for new item
++                ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                IBehaviorDispenseItem idispensebehavior = (IBehaviorDispenseItem) BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != ItemArmor.DISPENSER_BEHAVIOR) {
++                    idispensebehavior.dispense(blockSource, eventStack);
++                    return itemstack;
++                }
++            }
+             entitylivingbase.setItemStackToSlot(entityequipmentslot, itemstack);
+ 
+             if (entitylivingbase instanceof EntityLiving)
+@@ -206,7 +230,9 @@
      @Override
      public boolean getIsRepairable(ItemStack toRepair, ItemStack repair)
      {
@@ -11,7 +49,7 @@
      }
  
      @Override
-@@ -248,7 +250,20 @@
+@@ -248,7 +274,20 @@
          return multimap;
      }
  
@@ -33,7 +71,7 @@
      {
          LEATHER("leather", 5, new int[]{1, 2, 3, 1}, 15, SoundEvents.ITEM_ARMOR_EQUIP_LEATHER, 0.0F),
          CHAIN("chainmail", 15, new int[]{1, 4, 5, 2}, 12, SoundEvents.ITEM_ARMOR_EQUIP_CHAIN, 0.0F),
-@@ -262,8 +277,10 @@
+@@ -262,8 +301,10 @@
          private final int enchantability;
          private final SoundEvent soundEvent;
          private final float toughness;
@@ -45,7 +83,7 @@
          {
              this.name = nameIn;
              this.maxDamageFactor = maxDamageFactorIn;
-@@ -293,6 +310,7 @@
+@@ -293,6 +334,7 @@
              return this.soundEvent;
          }
  
@@ -53,7 +91,7 @@
          public Item getRepairItem()
          {
              if (this == LEATHER)
-@@ -326,6 +344,22 @@
+@@ -326,6 +368,22 @@
          public float getToughness()
          {
              return this.toughness;

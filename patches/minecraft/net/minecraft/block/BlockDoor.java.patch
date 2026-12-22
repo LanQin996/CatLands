@@ -1,6 +1,14 @@
 --- before/net/minecraft/block/BlockDoor.java
 +++ after/net/minecraft/block/BlockDoor.java
-@@ -230,7 +230,7 @@
+@@ -28,6 +28,7 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.event.block.BlockRedstoneEvent;
+ 
+ public class BlockDoor extends Block
+ {
+@@ -230,7 +231,7 @@
                  flag1 = true;
              }
  
@@ -9,7 +17,44 @@
              {
                  worldIn.setBlockToAir(pos);
                  flag1 = true;
-@@ -276,11 +276,15 @@
+@@ -250,17 +251,27 @@
+             }
+             else
+             {
+-                boolean flag = worldIn.isBlockPowered(pos) || worldIn.isBlockPowered(blockpos1);
+-
+-                if (blockIn != this && (flag || blockIn.getDefaultState().canProvidePower()) && flag != iblockstate1.getValue(POWERED))
+-                {
+-                    worldIn.setBlockState(blockpos1, iblockstate1.withProperty(POWERED, flag), 2);
+-
+-                    if (flag != state.getValue(OPEN))
++                org.bukkit.World bworld = worldIn.getWorld();
++                org.bukkit.block.Block bukkitBlock = bworld.getBlockAt(pos.getX(), pos.getY(), pos.getZ());
++                org.bukkit.block.Block blockTop = bworld.getBlockAt(blockpos1.getX(), blockpos1.getY(), blockpos1.getZ());
++
++                int power = bukkitBlock.getBlockPower();
++                int powerTop = blockTop.getBlockPower();
++                if (powerTop > power) power = powerTop;
++                int oldPower = iblockstate1.getValue(BlockDoor.POWERED) ? 15 : 0;
++
++                if (oldPower == 0 ^ power == 0) {
++                    BlockRedstoneEvent eventRedstone = new BlockRedstoneEvent(bukkitBlock, oldPower, power);
++                    worldIn.getServer().getPluginManager().callEvent(eventRedstone);
++
++                    boolean flag2 = eventRedstone.getNewCurrent() > 0;
++                    worldIn.setBlockState(blockpos1, iblockstate1.withProperty(POWERED, Boolean.valueOf(flag2)), 2);
++
++                    if (flag2 != state.getValue(OPEN))
+                     {
+-                        worldIn.setBlockState(pos, state.withProperty(OPEN, flag), 2);
++                        worldIn.setBlockState(pos, state.withProperty(OPEN, Boolean.valueOf(flag2)), 2);
+                         worldIn.markBlockRangeForRenderUpdate(pos, pos);
+-                        worldIn.playEvent(null, flag ? this.getOpenSound() : this.getCloseSound(), pos, 0);
++                        worldIn.playEvent(null, flag2 ? this.getOpenSound() : this.getCloseSound(), pos, 0);
+                     }
+                 }
+             }
+@@ -276,11 +287,15 @@
      @Override
      public boolean canPlaceBlockAt(World worldIn, BlockPos pos)
      {

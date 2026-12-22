@@ -1,6 +1,16 @@
 --- before/net/minecraft/block/BlockFire.java
 +++ after/net/minecraft/block/BlockFire.java
-@@ -39,13 +39,13 @@
+@@ -24,6 +24,9 @@
+ import net.minecraft.world.WorldProviderEnd;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
++import org.bukkit.event.block.BlockBurnEvent;
++import org.bukkit.event.block.BlockSpreadEvent;
+ 
+ public class BlockFire extends Block
+ {
+@@ -39,13 +42,13 @@
      @Override
      public IBlockState getActualState(IBlockState state, IBlockAccess worldIn, BlockPos pos)
      {
@@ -21,7 +31,7 @@
                 : this.getDefaultState();
      }
  
-@@ -108,6 +108,7 @@
+@@ -108,6 +111,7 @@
  
      public void setFireInfo(Block blockIn, int encouragement, int flammability)
      {
@@ -29,14 +39,15 @@
          this.encouragements.put(blockIn, encouragement);
          this.flammabilities.put(blockIn, flammability);
      }
-@@ -148,18 +149,14 @@
+@@ -148,24 +152,20 @@
      {
          if (worldIn.getGameRules().getBoolean("doFireTick"))
          {
 +            if (!worldIn.isAreaLoaded(pos, 2)) return; // Forge: prevent loading unloaded chunks when spreading fire
              if (!this.canPlaceBlockAt(worldIn, pos))
              {
-                 worldIn.setBlockToAir(pos);
+-                worldIn.setBlockToAir(pos);
++                fireExtinguished(worldIn, pos); // CraftBukkit - invalid place location
              }
  
              Block block = worldIn.getBlockState(pos.down()).getBlock();
@@ -50,25 +61,36 @@
  
              int i = state.getValue(AGE);
  
-@@ -181,7 +178,7 @@
+             if (!flag && worldIn.isRaining() && this.canDie(worldIn, pos) && rand.nextFloat() < 0.2F + i * 0.03F)
+             {
+-                worldIn.setBlockToAir(pos);
++                fireExtinguished(worldIn, pos); // CraftBukkit - invalid place location
+             }
+             else
+             {
+@@ -181,17 +181,17 @@
                  {
                      if (!this.canNeighborCatchFire(worldIn, pos))
                      {
 -                        if (!worldIn.getBlockState(pos.down()).isTopSolid() || i > 3)
 +                        if (!worldIn.getBlockState(pos.down()).isSideSolid(worldIn, pos.down(), EnumFacing.UP) || i > 3)
                          {
-                             worldIn.setBlockToAir(pos);
+-                            worldIn.setBlockToAir(pos);
++                            fireExtinguished(worldIn, pos);
                          }
-@@ -189,7 +186,7 @@
+ 
                          return;
                      }
  
 -                    if (!this.canCatchFire(worldIn, pos.down()) && i == 15 && rand.nextInt(4) == 0)
 +                    if (!this.canCatchFire(worldIn, pos.down(), EnumFacing.UP) && i == 15 && rand.nextInt(4) == 0)
                      {
-                         worldIn.setBlockToAir(pos);
+-                        worldIn.setBlockToAir(pos);
++                        fireExtinguished(worldIn, pos);
                          return;
-@@ -204,12 +201,12 @@
+                     }
+                 }
+@@ -204,12 +204,14 @@
                      j = -50;
                  }
  
@@ -78,16 +100,46 @@
 -                this.catchOnFire(worldIn, pos.up(), 250 + j, rand, i);
 -                this.catchOnFire(worldIn, pos.north(), 300 + j, rand, i);
 -                this.catchOnFire(worldIn, pos.south(), 300 + j, rand, i);
-+                this.tryCatchFire(worldIn, pos.east(), 300 + j, rand, i, EnumFacing.WEST);
-+                this.tryCatchFire(worldIn, pos.west(), 300 + j, rand, i, EnumFacing.EAST);
-+                this.tryCatchFire(worldIn, pos.down(), 250 + j, rand, i, EnumFacing.UP);
-+                this.tryCatchFire(worldIn, pos.up(), 250 + j, rand, i, EnumFacing.DOWN);
-+                this.tryCatchFire(worldIn, pos.north(), 300 + j, rand, i, EnumFacing.SOUTH);
-+                this.tryCatchFire(worldIn, pos.south(), 300 + j, rand, i, EnumFacing.NORTH);
++                // CraftBukkit start - add source blockposition to burn calls
++                this.tryCatchFire(worldIn, pos.east(), 300 + j, rand, i, EnumFacing.WEST, pos);
++                this.tryCatchFire(worldIn, pos.west(), 300 + j, rand, i, EnumFacing.EAST, pos);
++                this.tryCatchFire(worldIn, pos.down(), 250 + j, rand, i, EnumFacing.UP, pos);
++                this.tryCatchFire(worldIn, pos.up(), 250 + j, rand, i, EnumFacing.DOWN, pos);
++                this.tryCatchFire(worldIn, pos.north(), 300 + j, rand, i, EnumFacing.SOUTH, pos);
++                this.tryCatchFire(worldIn, pos.south(), 300 + j, rand, i, EnumFacing.NORTH, pos);
++                // CraftBukkit end
  
                  for (int k = -1; k <= 1; k++)
                  {
-@@ -273,21 +270,29 @@
+@@ -247,7 +249,26 @@
+                                             i2 = 15;
+                                         }
+ 
+-                                        worldIn.setBlockState(blockpos, state.withProperty(AGE, i2), 3);
++                                        // CraftBukkit start - Call to stop spread of fire
++                                        if (worldIn.getBlockState(blockpos) != Blocks.FIRE) {
++                                            if (CraftEventFactory.callBlockIgniteEvent(worldIn, blockpos.getX(), blockpos.getY(), blockpos.getZ(), pos.getX(), pos.getY(), pos.getZ()).isCancelled()) {
++                                                continue;
++                                            }
++
++                                            org.bukkit.Server server = worldIn.getServer();
++                                            org.bukkit.World bworld = worldIn.getWorld();
++                                            org.bukkit.block.BlockState blockState = bworld.getBlockAt(blockpos.getX(), blockpos.getY(), blockpos.getZ()).getState();
++                                            blockState.setTypeId(Block.getIdFromBlock(this));
++                                            blockState.setData(new org.bukkit.material.MaterialData(Block.getIdFromBlock(this), (byte) i2));
++
++                                            BlockSpreadEvent spreadEvent = new BlockSpreadEvent(blockState.getBlock(), bworld.getBlockAt(pos.getX(), pos.getY(), pos.getZ()), blockState);
++                                            server.getPluginManager().callEvent(spreadEvent);
++
++                                            if (!spreadEvent.isCancelled()) {
++                                                blockState.update(true);
++                                            }
++                                        }
++                                        // CraftBukkit end
+                                     }
+                                 }
+                             }
+@@ -273,21 +294,29 @@
          return false;
      }
  
@@ -118,7 +170,52 @@
  
          if (random.nextInt(chance) < i)
          {
-@@ -320,7 +325,7 @@
+@@ -316,11 +345,52 @@
+         }
+     }
+ 
++    // Atom: Create a new method, instead of the method modification above for sanity
++    private void tryCatchFire(World worldIn, BlockPos pos, int chance, Random random, int age, EnumFacing face, BlockPos sourcePos)
++    {
++        int i = worldIn.getBlockState(pos).getBlock().getFlammability(worldIn, pos, face);
++
++        if (random.nextInt(chance) < i)
++        {
++            IBlockState iblockstate = worldIn.getBlockState(pos);
++            org.bukkit.block.Block theBlock = worldIn.getWorld().getBlockAt(pos.getX(), pos.getY(), pos.getZ());
++            org.bukkit.block.Block sourceBlock = worldIn.getWorld().getBlockAt(sourcePos.getX(), sourcePos.getY(), sourcePos.getZ());
++
++            BlockBurnEvent event = new BlockBurnEvent(theBlock, sourceBlock);
++            worldIn.getServer().getPluginManager().callEvent(event);
++
++            if (event.isCancelled()) {
++                return;
++            }
++
++            if (random.nextInt(age + 10) < 5 && !worldIn.isRainingAt(pos))
++            {
++                int j = age + random.nextInt(5) / 4;
++
++                if (j > 15)
++                {
++                    j = 15;
++                }
++
++                worldIn.setBlockState(pos, this.getDefaultState().withProperty(AGE, Integer.valueOf(j)), 3);
++            }
++            else
++            {
++                worldIn.setBlockToAir(pos);
++            }
++
++            if (iblockstate.getBlock() == Blocks.TNT)
++            {
++                Blocks.TNT.onPlayerDestroy(worldIn, pos, iblockstate.withProperty(BlockTNT.EXPLODE, Boolean.valueOf(true)));
++            }
++        }
++    }
++
+     private boolean canNeighborCatchFire(World worldIn, BlockPos pos)
      {
          for (EnumFacing enumfacing : EnumFacing.values())
          {
@@ -127,7 +224,7 @@
              {
                  return true;
              }
-@@ -341,7 +346,7 @@
+@@ -341,7 +411,7 @@
  
              for (EnumFacing enumfacing : EnumFacing.values())
              {
@@ -136,7 +233,7 @@
              }
  
              return i;
-@@ -354,9 +359,10 @@
+@@ -354,9 +424,10 @@
          return false;
      }
  
@@ -148,15 +245,25 @@
      }
  
      @Override
-@@ -401,17 +407,17 @@
-                 pos.getY() + 0.5F,
-                 pos.getZ() + 0.5F,
-                 SoundEvents.BLOCK_FIRE_AMBIENT,
--                SoundCategory.BLOCKS,
-+                SoundCategory.BLOCKS, 
-                 1.0F + rand.nextFloat(),
-                 rand.nextFloat() * 0.7F + 0.3F,
-                 false
+@@ -370,7 +441,7 @@
+     {
+         if (!worldIn.getBlockState(pos.down()).isTopSolid() && !this.canNeighborCatchFire(worldIn, pos))
+         {
+-            worldIn.setBlockToAir(pos);
++            fireExtinguished(worldIn, pos); // CraftBukkit - fuel block gone
+         }
+     }
+ 
+@@ -381,7 +452,7 @@
+         {
+             if (!worldIn.getBlockState(pos.down()).isTopSolid() && !this.canNeighborCatchFire(worldIn, pos))
+             {
+-                worldIn.setBlockToAir(pos);
++                fireExtinguished(worldIn, pos); // CraftBukkit - fuel block broke
+             }
+             else
+             {
+@@ -408,10 +479,10 @@
              );
          }
  
@@ -170,7 +277,7 @@
              {
                  for (int j = 0; j < 2; j++)
                  {
-@@ -422,7 +428,7 @@
+@@ -422,7 +493,7 @@
                  }
              }
  
@@ -179,7 +286,7 @@
              {
                  for (int k = 0; k < 2; k++)
                  {
-@@ -433,7 +439,7 @@
+@@ -433,7 +504,7 @@
                  }
              }
  
@@ -188,7 +295,7 @@
              {
                  for (int l = 0; l < 2; l++)
                  {
-@@ -444,7 +450,7 @@
+@@ -444,7 +515,7 @@
                  }
              }
  
@@ -197,7 +304,7 @@
              {
                  for (int i1 = 0; i1 < 2; i1++)
                  {
-@@ -455,7 +461,7 @@
+@@ -455,7 +526,7 @@
                  }
              }
  
@@ -206,11 +313,10 @@
              {
                  for (int j1 = 0; j1 < 2; j1++)
                  {
-@@ -508,6 +514,21 @@
-     {
+@@ -509,9 +580,30 @@
          return new BlockStateContainer(this, AGE, NORTH, EAST, SOUTH, WEST, UPPER);
      }
-+
+ 
 +    /*================================= Forge Start ======================================*/
 +    /**
 +     * Side sensitive version that calls the block function.
@@ -225,6 +331,16 @@
 +        return world.getBlockState(pos).getBlock().isFlammable(world, pos, face);
 +    }
 +    /*================================= Forge Start ======================================*/
- 
++
      @Override
      public BlockFaceShape getBlockFaceShape(IBlockAccess worldIn, IBlockState state, BlockPos pos, EnumFacing face)
+     {
+         return BlockFaceShape.UNDEFINED;
++    }
++
++    private void fireExtinguished(World world, BlockPos position) {
++        if (!CraftEventFactory.callBlockFadeEvent(world.getWorld().getBlockAt(position.getX(), position.getY(), position.getZ()), Blocks.AIR).isCancelled()) {
++            world.setBlockToAir(position);
++        }
+     }
+ }

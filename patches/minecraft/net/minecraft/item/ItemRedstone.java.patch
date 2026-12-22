@@ -1,11 +1,13 @@
 --- before/net/minecraft/item/ItemRedstone.java
 +++ after/net/minecraft/item/ItemRedstone.java
-@@ -35,7 +35,7 @@
+@@ -34,9 +34,7 @@
+         BlockPos blockpos = flag ? pos : pos.offset(facing);
          ItemStack itemstack = player.getHeldItem(hand);
  
-         if (player.canPlayerEdit(blockpos, facing, itemstack)
+-        if (player.canPlayerEdit(blockpos, facing, itemstack)
 -                && worldIn.mayPlace(worldIn.getBlockState(blockpos).getBlock(), blockpos, false, facing, null)
-+                && worldIn.mayPlace(worldIn.getBlockState(blockpos).getBlock(), blockpos, false, facing, player)
-                 && Blocks.REDSTONE_WIRE.canPlaceBlockAt(worldIn, blockpos))
+-                && Blocks.REDSTONE_WIRE.canPlaceBlockAt(worldIn, blockpos))
++        if (!itemstack.isEmpty() && player.canPlayerEdit(blockpos, facing, itemstack) && worldIn.mayPlace(worldIn.getBlockState(blockpos).getBlock(), blockpos, false, facing, player) && Blocks.REDSTONE_WIRE.canPlaceBlockAt(worldIn, blockpos))
          {
              worldIn.setBlockState(blockpos, Blocks.REDSTONE_WIRE.getDefaultState());
+ 

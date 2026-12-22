@@ -38,11 +38,13 @@
                  return serverstatusresponse;
              }
  
-@@ -205,9 +210,49 @@
+@@ -205,9 +210,51 @@
                      jsonobject.addProperty("favicon", p_serialize_1_.getFavicon());
                  }
  
-+                net.minecraftforge.fml.common.network.internal.FMLNetworkHandler.enhanceStatusQuery(jsonobject);
++                if (!catserver.server.CatServer.getConfig().disableFMLStatusModInfo) {
++                    net.minecraftforge.fml.common.network.internal.FMLNetworkHandler.enhanceStatusQuery(jsonobject);
++                }
                  return jsonobject;
              }
          }

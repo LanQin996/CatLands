@@ -1,6 +1,6 @@
 --- before/net/minecraft/item/ItemBlock.java
 +++ after/net/minecraft/item/ItemBlock.java
-@@ -57,28 +57,16 @@
+@@ -57,36 +57,20 @@
  
          if (!itemstack.isEmpty()
                  && player.canPlayerEdit(pos, facing, itemstack)
@@ -29,11 +29,23 @@
 -                }
 -
 -                SoundType soundtype = this.block.getSoundType();
+-                worldIn.playSound(
+-                    player,
+-                    pos,
+-                    soundtype.getPlaceSound(),
+-                    SoundCategory.BLOCKS,
+-                    (soundtype.getVolume() + 1.0F) / 2.0F,
+-                    soundtype.getPitch() * 0.8F
+-                );
 +                SoundType soundtype = iblockstate1.getBlock().getSoundType(iblockstate1, worldIn, pos, player);
-                 worldIn.playSound(
-                     player,
-                     pos,
-@@ -146,7 +134,7 @@
++                BlockPos placedAt = pos.toImmutable();
++                org.catlands.bridge.PlacementEffects.afterPlacement(() -> worldIn.playSound(player, placedAt,
++                        soundtype.getPlaceSound(), SoundCategory.BLOCKS, (soundtype.getVolume() + 1.0F) / 2.0F,
++                        soundtype.getPitch() * 0.8F));
+                 itemstack.shrink(1);
+             }
+ 
+@@ -146,7 +130,7 @@
      {
          Block block = worldIn.getBlockState(pos).getBlock();
  
@@ -42,7 +54,7 @@
          {
              side = EnumFacing.UP;
          }
-@@ -155,7 +143,7 @@
+@@ -155,7 +139,7 @@
              pos = pos.offset(side);
          }
  
@@ -51,7 +63,7 @@
      }
  
      @Override
-@@ -195,6 +183,36 @@
+@@ -195,6 +179,36 @@
  
      public Block getBlock()
      {

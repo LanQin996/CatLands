@@ -54,6 +54,7 @@ import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.gen.structure.StructureStrongholdPieces.Stronghold.Door;
 import net.minecraftforge.classloading.FMLForgePlugin;
 import org.apache.commons.lang3.ArrayUtils;
+import org.bukkit.World;
 
 import javax.annotation.Nullable;
 
@@ -164,13 +165,13 @@ public class EnumHelper
     }
 
     /**
-     * 
+     *
      * @param name the name of the new {@code HorseArmorType}
      * @param textureLocation the path to the texture for this armor type. It must follow the format domain:path and be relative to the assets folder.
      * @param armorStrength how much protection this armor type should give
      * @return the new {@code HorseArmorType}, or null if it could not be created
      */
-    @Nullable 
+    @Nullable
     public static HorseArmorType addHorseArmor(String name, String textureLocation, int armorStrength)
     {
         return addEnumEntry(HorseArmorType.class, name, new Class<?>[] { String.class, int.class }, new Object[] { textureLocation, armorStrength });
@@ -298,6 +299,10 @@ public class EnumHelper
     public static <T extends Enum<T>> T addEnumEntry(Class<T> enumClass, String enumName)
     {
         return addEnumEntry(enumClass, enumName, new Class[0], new Object[0]);
+    }
+
+    public static org.bukkit.World.Environment _addBukkitEnvironment(int id, String name) {
+        return addEnum(org.bukkit.World.Environment.class, name, new Class[]{int.class}, new Object[]{id});
     }
 
     /**

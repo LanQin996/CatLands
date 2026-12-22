@@ -38,7 +38,10 @@ import net.minecraftforge.fml.common.FMLLog;
 public class ChunkIOExecutor
 {
     private static final int BASE_THREADS = 1;
-    private static final int PLAYERS_PER_THREAD = 50;
+    // CatRoom Start
+//    private static final int PLAYERS_PER_THREAD = 50;
+    private static final int PLAYERS_PER_THREAD = 5;
+    // CatRoom End
 
     private static final Map<QueuedChunk, ChunkIOProvider> tasks = Maps.newConcurrentMap();
     private static final ThreadPoolExecutor pool = new ChunkIOThreadPoolExecutor(BASE_THREADS, Integer.MAX_VALUE, 60L, TimeUnit.SECONDS,
@@ -59,6 +62,7 @@ public class ChunkIOExecutor
     //Load the chunk completely in this thread. Dequeue as needed...
     public static Chunk syncChunkLoad(World world, AnvilChunkLoader loader, ChunkProviderServer provider, int x, int z)
     {
+        if (catserver.server.AsyncCatcher.checkAsync("load chunk")) return catserver.server.AsyncCatcher.asyncLoadChunkCaught(world, loader, provider, x, z); // CatServer
         QueuedChunk key = new QueuedChunk(x, z, world);
         ChunkIOProvider task = tasks.remove(key); // Remove task because we will call the sync callbacks directly
         if (task != null)

@@ -14,10 +14,12 @@
      public static final Ingredient EMPTY = new Ingredient()
      {
          @Override
-@@ -22,17 +22,39 @@
+@@ -21,18 +21,40 @@
+             return p_apply_1_.isEmpty();
          }
      };
-     private final ItemStack[] matchingStacks;
+-    private final ItemStack[] matchingStacks;
++    public final ItemStack[] matchingStacks;
 +    private final ItemStack[] matchingStacksExploded;
      private IntList matchingStacksPacked;
 +    private final boolean isSimple;

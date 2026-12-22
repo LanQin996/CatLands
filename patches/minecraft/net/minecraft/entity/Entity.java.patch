@@ -1,15 +1,79 @@
 --- before/net/minecraft/entity/Entity.java
 +++ after/net/minecraft/entity/Entity.java
-@@ -85,7 +85,7 @@
+@@ -32,6 +32,7 @@
+ import net.minecraft.entity.effect.EntityLightningBolt;
+ import net.minecraft.entity.item.EntityBoat;
+ import net.minecraft.entity.item.EntityItem;
++import net.minecraft.entity.passive.EntityTameable;
+ import net.minecraft.entity.player.EntityPlayer;
+ import net.minecraft.entity.player.EntityPlayerMP;
+ import net.minecraft.init.Blocks;
+@@ -50,6 +51,7 @@
+ import net.minecraft.scoreboard.ScorePlayerTeam;
+ import net.minecraft.scoreboard.Team;
+ import net.minecraft.server.MinecraftServer;
++import net.minecraft.server.management.PlayerList;
+ import net.minecraft.util.DamageSource;
+ import net.minecraft.util.EnumActionResult;
+ import net.minecraft.util.EnumBlockRenderType;
+@@ -84,9 +86,46 @@
+ import net.minecraftforge.fml.relauncher.SideOnly;
  import org.apache.logging.log4j.LogManager;
  import org.apache.logging.log4j.Logger;
++import org.bukkit.Bukkit;
++import org.bukkit.Location;
++import org.bukkit.Server;
++import org.bukkit.TravelAgent;
++import org.bukkit.block.BlockFace;
++import org.bukkit.craftbukkit.v1_12_R1.CraftWorld;
++import org.bukkit.craftbukkit.v1_12_R1.entity.CraftEntity;
++import org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
++import org.bukkit.entity.Hanging;
++import org.bukkit.entity.LivingEntity;
++import org.bukkit.entity.Vehicle;
++import org.bukkit.event.entity.EntityAirChangeEvent;
++import org.bukkit.event.entity.EntityCombustByEntityEvent;
++import org.bukkit.event.entity.EntityCombustEvent;
++import org.bukkit.event.entity.EntityPortalEvent;
++import org.bukkit.event.hanging.HangingBreakByEntityEvent;
++import org.bukkit.event.vehicle.VehicleBlockCollisionEvent;
++import org.bukkit.event.vehicle.VehicleEnterEvent;
++import org.bukkit.event.vehicle.VehicleExitEvent;
++import org.bukkit.plugin.PluginManager;
++import org.spigotmc.CustomTimingsHandler;
  
 -public abstract class Entity implements ICommandSender
-+public abstract class Entity implements ICommandSender, net.minecraftforge.common.capabilities.ICapabilitySerializable<NBTTagCompound>
++public abstract class Entity implements ICommandSender, net.minecraftforge.common.capabilities.ICapabilitySerializable<NBTTagCompound>, catserver.server.asm.ASMFixer.IEntityASMFixer
  {
++    // CraftBukkit start
++    private static final int CURRENT_LEVEL = 2;
++    static boolean isLevelAtLeast(NBTTagCompound tag, int level) {
++        return tag.hasKey("Bukkit.updateLevel") && tag.getInteger("Bukkit.updateLevel") >= level;
++    }
++
++    protected CraftEntity bukkitEntity;
++
++    public CraftEntity getBukkitEntity() {
++        if (bukkitEntity == null) {
++            bukkitEntity = CraftEntity.getEntity(world.getServer(), this);
++        }
++        return bukkitEntity;
++    }
++    // CraftBukikt end
      private static final Logger LOGGER = LogManager.getLogger();
      private static final List<ItemStack> EMPTY_EQUIPMENT = Collections.emptyList();
-@@ -112,6 +112,7 @@
+     private static final AxisAlignedBB ZERO_AABB = new AxisAlignedBB(0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+@@ -94,7 +133,7 @@
+     private static int nextEntityID;
+     private int entityId;
+     public boolean preventEntitySpawning;
+-    private final List<Entity> riddenByEntities;
++    public final List<Entity> riddenByEntities;  // Spigot
+     protected int rideCooldown;
+     private Entity ridingEntity;
+     public boolean forceSpawn;
+@@ -112,6 +151,7 @@
      public float rotationPitch;
      public float prevRotationYaw;
      public float prevRotationPitch;
@@ -17,7 +81,18 @@
      private AxisAlignedBB boundingBox;
      public boolean onGround;
      public boolean collidedHorizontally;
-@@ -149,6 +150,12 @@
+@@ -137,8 +177,8 @@
+     public float entityCollisionReduction;
+     protected Random rand;
+     public int ticksExisted;
+-    private int fire;
+-    protected boolean inWater;
++    public int fire;
++    public boolean inWater; // CatServer - protected -> public
+     public int hurtResistantTime;
+     protected boolean firstUpdate;
+     protected boolean isImmuneToFire;
+@@ -149,6 +189,12 @@
      private static final DataParameter<Boolean> CUSTOM_NAME_VISIBLE = EntityDataManager.createKey(Entity.class, DataSerializers.BOOLEAN);
      private static final DataParameter<Boolean> SILENT = EntityDataManager.createKey(Entity.class, DataSerializers.BOOLEAN);
      private static final DataParameter<Boolean> NO_GRAVITY = EntityDataManager.createKey(Entity.class, DataSerializers.BOOLEAN);
@@ -30,7 +105,13 @@
      public boolean addedToChunk;
      public int chunkCoordX;
      public int chunkCoordY;
-@@ -177,6 +184,10 @@
+@@ -172,11 +218,36 @@
+     protected UUID entityUniqueID;
+     protected String cachedUniqueIdString;
+     private final CommandResultStats cmdResultStats;
+-    protected boolean glowing;
++    public boolean glowing;
+     private final Set<String> tags;
      private boolean isPositionDirty;
      private final double[] pistonDeltas;
      private long pistonDeltasGameTime;
@@ -38,37 +119,103 @@
 +     * Setting this to true will prevent the world from calling {@link #onUpdate()} for this entity.
 +     */
 +    public boolean updateBlocked;
++
++    // CraftBukkit start
++    public boolean valid;
++    public org.bukkit.projectiles.ProjectileSource projectileSource; // For projectiles only
++    public boolean forceExplosionKnockback; // SPIGOT-949
++    public CustomTimingsHandler tickTimer = org.bukkit.craftbukkit.v1_12_R1.SpigotTimings.getEntityTimings(this); // Spigot
++
++    public float getBukkitYaw() {
++        return this.rotationYaw;
++    }
++    // CraftBukkit end
++
++    // Spigot start
++    public final byte activationType = org.spigotmc.ActivationRange.initializeEntityActivationType(this);
++    public final boolean defaultActivationState;
++    public long activatedTick = Integer.MIN_VALUE;
++    public boolean fromMobSpawner;
++    protected int numCollisions = 0; // Paper
++    public void inactiveTick() { }
++    // Spigot end
++    public boolean skipTick = false;
  
      public Entity(World worldIn)
      {
-@@ -200,7 +211,7 @@
+@@ -200,8 +271,13 @@
  
          if (worldIn != null)
          {
 -            this.dimension = worldIn.provider.getDimensionType().getId();
 +            this.dimension = worldIn.provider.getDimension();
++            // Spigot start
++            this.defaultActivationState = org.spigotmc.ActivationRange.initializeEntityActivationState(this, world.spigotConfig);
++        } else {
++            this.defaultActivationState = false;
          }
++        // Spigot end
  
          this.dataManager = new EntityDataManager(this);
-@@ -210,8 +221,17 @@
+         this.dataManager.register(FLAGS, (byte)0);
+@@ -210,8 +286,19 @@
          this.dataManager.register(CUSTOM_NAME, "");
          this.dataManager.register(SILENT, false);
          this.dataManager.register(NO_GRAVITY, false);
 +        this.dataManager.register(ROLL, 0.0F);
          this.entityInit();
++        if(!(this instanceof EntityPlayer)) { // CatServer - move to EntityPlayer
 +        net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.EntityEvent.EntityConstructing(this));
 +        capabilities = net.minecraftforge.event.ForgeEventFactory.gatherCapabilities(this);
++        }
      }
 +
 +    /** Forge: Used to store custom data for each entity. */
 +    private NBTTagCompound customEntityData;
 +    public boolean captureDrops = false;
 +    public java.util.ArrayList<EntityItem> capturedDrops = new java.util.ArrayList<EntityItem>();
-+    private net.minecraftforge.common.capabilities.CapabilityDispatcher capabilities;
++    public net.minecraftforge.common.capabilities.CapabilityDispatcher capabilities; // CatServer - private -> public
  
      public int getEntityId()
      {
-@@ -357,6 +377,7 @@
+@@ -346,8 +433,35 @@
+         }
+     }
+ 
+-    protected void setRotation(float yaw, float pitch)
++    public void setRotation(float yaw, float pitch)
+     {
++        // CraftBukkit start - yaw was sometimes set to NaN, so we need to set it back to 0
++        if (Float.isNaN(yaw)) {
++            yaw = 0;
++        }
++
++        if (yaw == Float.POSITIVE_INFINITY || yaw == Float.NEGATIVE_INFINITY) {
++            if (this instanceof EntityPlayer) {
++                this.world.getServer().getLogger().warning(this.getName() + " was caught trying to crash the server with an invalid yaw");
++                ((CraftPlayer) this.getBukkitEntity()).kickPlayer("Nope");
++            }
++            yaw = 0;
++        }
++
++        // pitch was sometimes set to NaN, so we need to set it back to 0
++        if (Float.isNaN(pitch)) {
++            pitch = 0;
++        }
++
++        if (pitch == Float.POSITIVE_INFINITY || pitch == Float.NEGATIVE_INFINITY) {
++            if (this instanceof EntityPlayer) {
++                this.world.getServer().getLogger().warning(this.getName() + " was caught trying to crash the server with an invalid pitch");
++                ((CraftPlayer) this.getBukkitEntity()).kickPlayer("Nope");
++            }
++            pitch = 0;
++        }
++        // CraftBukkit end
++
+         this.rotationYaw = yaw % 360.0F;
+         this.rotationPitch = pitch % 360.0F;
+     }
+@@ -357,6 +471,7 @@
          this.posX = x;
          this.posY = y;
          this.posZ = z;
@@ -76,7 +223,134 @@
          float f = this.width / 2.0F;
          float f1 = this.height;
          this.setEntityBoundingBox(new AxisAlignedBB(x - f, y, z - f, x + f, y + f1, z + f));
-@@ -654,11 +675,10 @@
+@@ -389,6 +504,49 @@
+         this.onEntityUpdate();
+     }
+ 
++    public void postTick() {
++        // No clean way to break out of ticking once the entity has been copied to a new world, so instead we move the portalling later in the tick cycle
++        if (!this.world.isRemote && this.world instanceof WorldServer) {
++            this.world.profiler.startSection("portal");
++            if (this.inPortal) {
++                MinecraftServer minecraftserver = this.world.getMinecraftServer();
++
++                if (true || minecraftserver.getAllowNether()) { // CraftBukkit
++                    if (!this.isRiding()) {
++                        int i = this.getMaxInPortalTime();
++
++                        if (this.portalCounter++ >= i) {
++                            this.portalCounter = i;
++                            this.timeUntilPortal = this.getPortalCooldown();
++                            byte b0;
++
++                            if (this.world.provider.getDimensionType().getId() == -1) {
++                                b0 = 0;
++                            } else {
++                                b0 = -1;
++                            }
++
++                            this.changeDimension(b0);
++                        }
++                    }
++
++                    this.inPortal = false;
++                }
++            } else {
++                if (this.portalCounter > 0) {
++                    this.portalCounter -= 4;
++                }
++
++                if (this.portalCounter < 0) {
++                    this.portalCounter = 0;
++                }
++            }
++
++            this.decrementTimeUntilPortal();
++            this.world.profiler.endSection();
++        }
++    }
++
+     public void onEntityUpdate()
+     {
+         this.world.profiler.startSection("entityBaseTick");
+@@ -409,7 +567,8 @@
+         this.prevPosZ = this.posZ;
+         this.prevRotationPitch = this.rotationPitch;
+         this.prevRotationYaw = this.rotationYaw;
+-
++        // Moved up to postTick
++        /*
+         if (!this.world.isRemote && this.world instanceof WorldServer)
+         {
+             this.world.profiler.startSection("portal");
+@@ -462,7 +621,7 @@
+             this.decrementTimeUntilPortal();
+             this.world.profiler.endSection();
+         }
+-
++        */
+         this.spawnRunningParticles();
+         this.handleWaterMovement();
+ 
+@@ -530,6 +689,26 @@
+         if (!this.isImmuneToFire)
+         {
+             this.attackEntityFrom(DamageSource.LAVA, 4.0F);
++            // CraftBukkit start - Fallen in lava TODO: this event spams!
++            if (this instanceof EntityLiving) {
++                if (fire <= 0) {
++                    // not on fire yet
++                    // TODO: shouldn't be sending null for the block
++                    org.bukkit.block.Block damager = null; // ((WorldServer) this.l).getWorld().getBlockAt(i, j, k);
++                    org.bukkit.entity.Entity damagee = this.getBukkitEntity();
++                    EntityCombustEvent combustEvent = new org.bukkit.event.entity.EntityCombustByBlockEvent(damager, damagee, 15);
++                    this.world.getServer().getPluginManager().callEvent(combustEvent);
++
++                    if (!combustEvent.isCancelled()) {
++                        this.setFire(combustEvent.getDuration());
++                    }
++                } else {
++                    // This will be called every single tick the entity is in lava, so don't throw an event
++                    this.setFire(15);
++                }
++                return;
++            }
++            // CraftBukkit end - we also don't throw an event unless the object in lava is living, to save on some event calls
+             this.setFire(15);
+         }
+     }
+@@ -572,6 +751,7 @@
+ 
+     public void move(MoverType type, double x, double y, double z)
+     {
++        org.bukkit.craftbukkit.v1_12_R1.SpigotTimings.entityMoveTimer.startTiming(); // Spigot
+         if (this.noClip)
+         {
+             this.setEntityBoundingBox(this.getEntityBoundingBox().offset(x, y, z));
+@@ -579,6 +759,22 @@
+         }
+         else
+         {
++            // CraftBukkit start - Don't do anything if we aren't moving
++            // We need to do this regardless of whether or not we are moving thanks to portals
++            try {
++                this.doBlockCollisionsCB();
++            } catch (Throwable throwable) {
++                CrashReport crashreport = CrashReport.makeCrashReport(throwable, "Checking entity block collision");
++                CrashReportCategory crashreportsystemdetails = crashreport.makeCategory("Entity being checked for collision");
++
++                this.addEntityCrashInfo(crashreportsystemdetails);
++                throw new ReportedException(crashreport);
++            }
++            // Check if we're moving
++            if (x == 0 && y == 0 && z == 0 && this.isBeingRidden() && this.isRiding()) {
++                return;
++            }
++            // CraftBukkit end
+             if (type == MoverType.PISTON)
+             {
+                 long i = this.world.getTotalWorldTime();
+@@ -654,11 +850,10 @@
  
              if ((type == MoverType.SELF || type == MoverType.PLAYER) && this.onGround && this.isSneaking() && this instanceof EntityPlayer)
              {
@@ -92,7 +366,7 @@
                  {
                      if (x < 0.05 && x >= -0.05)
                      {
-@@ -672,8 +692,6 @@
+@@ -672,8 +867,6 @@
                      {
                          x += 0.05;
                      }
@@ -101,7 +375,7 @@
                  }
  
                  for (;
-@@ -786,12 +804,10 @@
+@@ -786,12 +979,10 @@
                  double d7 = z;
                  AxisAlignedBB axisalignedbb1 = this.getEntityBoundingBox();
                  this.setEntityBoundingBox(axisalignedbb);
@@ -116,7 +390,7 @@
                  double d8 = y;
                  int j1 = 0;
  
-@@ -801,7 +817,7 @@
+@@ -801,7 +992,7 @@
                  }
  
                  axisalignedbb2 = axisalignedbb2.offset(0.0, d8, 0.0);
@@ -125,7 +399,7 @@
                  int l1 = 0;
  
                  for (int i2 = list.size(); l1 < i2; l1++)
-@@ -810,7 +826,7 @@
+@@ -810,7 +1001,7 @@
                  }
  
                  axisalignedbb2 = axisalignedbb2.offset(d18, 0.0, 0.0);
@@ -134,7 +408,7 @@
                  int j2 = 0;
  
                  for (int k2 = list.size(); j2 < k2; j2++)
-@@ -829,7 +845,7 @@
+@@ -829,7 +1020,7 @@
                  }
  
                  AxisAlignedBB axisalignedbb5 = axisalignedbb4.offset(0.0, d20, 0.0);
@@ -143,7 +417,7 @@
                  int j3 = 0;
  
                  for (int k3 = list.size(); j3 < k3; j3++)
-@@ -838,7 +854,7 @@
+@@ -838,7 +1029,7 @@
                  }
  
                  AxisAlignedBB axisalignedbb6 = axisalignedbb5.offset(d21, 0.0, 0.0);
@@ -152,7 +426,76 @@
                  int l3 = 0;
  
                  for (int i4 = list.size(); l3 < i4; l3++)
-@@ -1029,6 +1045,7 @@
+@@ -928,6 +1119,26 @@
+                 block.onLanded(this.world, this);
+             }
+ 
++            if (collidedHorizontally && getBukkitEntity() instanceof Vehicle) {
++                Vehicle vehicle = (Vehicle) this.getBukkitEntity();
++                org.bukkit.block.Block bl = this.world.getWorld().getBlockAt(MathHelper.floor(this.posX), MathHelper.floor(this.posY), MathHelper.floor(this.posZ));
++
++                if (d2 > x) {
++                    bl = bl.getRelative(BlockFace.EAST);
++                } else if (d2 < x) {
++                    bl = bl.getRelative(BlockFace.WEST);
++                } else if (d4 > z) {
++                    bl = bl.getRelative(BlockFace.SOUTH);
++                } else if (d4 < z) {
++                    bl = bl.getRelative(BlockFace.NORTH);
++                }
++
++                if (bl.getType() != org.bukkit.Material.AIR) {
++                    VehicleBlockCollisionEvent event = new VehicleBlockCollisionEvent(vehicle, bl);
++                    world.getServer().getPluginManager().callEvent(event);
++                }
++            }
++
+             if (this.canTriggerWalking() && (!this.onGround || !this.isSneaking() || !(this instanceof EntityPlayer)) && !this.isRiding())
+             {
+                 double d15 = this.posX - d10;
+@@ -979,7 +1190,9 @@
+                     this.nextFlap = this.playFlySound(this.distanceWalkedOnStepModified);
+                 }
+             }
+-
++            catserver.server.utils.ModFixUtils.doBlockCollisions(); // CatServer - fix Quark
++            // Move to the top of the method
++            /*
+             try
+             {
+                 this.doBlockCollisions();
+@@ -991,6 +1204,7 @@
+                 this.addEntityCrashInfo(crashreportcategory);
+                 throw new ReportedException(crashreport);
+             }
++            */
+ 
+             boolean flag1 = this.isWet();
+ 
+@@ -1004,7 +1218,13 @@
+ 
+                     if (this.fire == 0)
+                     {
+-                        this.setFire(8);
++//                        this.setFire(8);
++                        EntityCombustEvent event = new org.bukkit.event.entity.EntityCombustByBlockEvent(null, getBukkitEntity(), 8);
++                        world.getServer().getPluginManager().callEvent(event);
++
++                        if (!event.isCancelled()) {
++                            this.setFire(event.getDuration());
++                        }
+                     }
+                 }
+             }
+@@ -1021,6 +1241,7 @@
+ 
+             this.world.profiler.endSection();
+         }
++        org.bukkit.craftbukkit.v1_12_R1.SpigotTimings.entityMoveTimer.stopTiming(); // Spigot
+     }
+ 
+     public void resetPositionToBB()
+@@ -1029,6 +1250,7 @@
          this.posX = (axisalignedbb.minX + axisalignedbb.maxX) / 2.0;
          this.posY = axisalignedbb.minY;
          this.posZ = (axisalignedbb.minZ + axisalignedbb.maxZ) / 2.0;
@@ -160,7 +503,19 @@
      }
  
      protected SoundEvent getSwimSound()
-@@ -1091,7 +1108,7 @@
+@@ -1041,6 +1263,11 @@
+         return SoundEvents.ENTITY_GENERIC_SPLASH;
+     }
+ 
++    // CatServer - fix Quark
++    public void doBlockCollisionsCB() {
++        doBlockCollisions();
++    }
++
+     protected void doBlockCollisions()
+     {
+         AxisAlignedBB axisalignedbb = this.getEntityBoundingBox();
+@@ -1091,7 +1318,7 @@
  
      protected void playStepSound(BlockPos pos, Block blockIn)
      {
@@ -169,7 +524,22 @@
  
          if (this.world.getBlockState(pos.up()).getBlock() == Blocks.SNOW_LAYER)
          {
-@@ -1325,6 +1342,7 @@
+@@ -1179,6 +1406,14 @@
+         }
+     }
+ 
++    protected void dealFireDamage(float amount)
++    {
++        if (!this.isImmuneToFire)
++        {
++            this.attackEntityFrom(DamageSource.IN_FIRE, (float)amount);
++        }
++    }
++
+     public final boolean isImmuneToFire()
+     {
+         return this.isImmuneToFire;
+@@ -1325,6 +1560,7 @@
          BlockPos blockpos = new BlockPos(i, j, k);
          IBlockState iblockstate = this.world.getBlockState(blockpos);
  
@@ -177,7 +547,7 @@
          if (iblockstate.getRenderType() != EnumBlockRenderType.INVISIBLE)
          {
              this.world
-@@ -1353,12 +1371,12 @@
+@@ -1353,12 +1589,12 @@
              BlockPos blockpos = new BlockPos(this.posX, d0, this.posZ);
              IBlockState iblockstate = this.world.getBlockState(blockpos);
  
@@ -194,7 +564,23 @@
              }
              else
              {
-@@ -1450,6 +1468,7 @@
+@@ -1434,6 +1670,15 @@
+ 
+     public void setWorld(World worldIn)
+     {
++        if (worldIn == null) {
++            // EntityPlayerMP resolves a missing saved dimension to a bed or the primary spawn itself.
++            if (this instanceof EntityPlayerMP) return;
++            if (this.world == null && Bukkit.getServer() != null && !Bukkit.getWorlds().isEmpty()) {
++                this.world = ((CraftWorld) Bukkit.getWorlds().get(0)).getHandle();
++            }
++            this.setDead();
++            return;
++        }
+         this.world = worldIn;
+     }
+ 
+@@ -1450,6 +1695,7 @@
          this.rotationPitch = pitch;
          this.prevRotationYaw = this.rotationYaw;
          this.prevRotationPitch = this.rotationPitch;
@@ -202,7 +588,7 @@
          double d0 = this.prevRotationYaw - yaw;
  
          if (d0 < -180.0)
-@@ -1462,6 +1481,7 @@
+@@ -1462,6 +1708,7 @@
              this.prevRotationYaw -= 360.0F;
          }
  
@@ -210,7 +596,40 @@
          this.setPosition(this.posX, this.posY, this.posZ);
          this.setRotation(yaw, pitch);
      }
-@@ -1788,6 +1808,7 @@
+@@ -1752,6 +1999,16 @@
+         {
+             compound.setTag("Pos", this.newDoubleNBTList(this.posX, this.posY, this.posZ));
+             compound.setTag("Motion", this.newDoubleNBTList(this.motionX, this.motionY, this.motionZ));
++            // CraftBukkit start - Checking for NaN pitch/yaw and resetting to zero
++            // TODO: make sure this is the best way to address this.
++            if (Float.isNaN(this.rotationYaw)) {
++                this.rotationYaw = 0;
++            }
++
++            if (Float.isNaN(this.rotationPitch)) {
++                this.rotationPitch = 0;
++            }
++            // CraftBukkit end
+             compound.setTag("Rotation", this.newFloatNBTList(this.rotationYaw, this.rotationPitch));
+             compound.setFloat("FallDistance", this.fallDistance);
+             compound.setShort("Fire", (short)this.fire);
+@@ -1761,7 +2018,14 @@
+             compound.setBoolean("Invulnerable", this.invulnerable);
+             compound.setInteger("PortalCooldown", this.timeUntilPortal);
+             compound.setUniqueId("UUID", this.getUniqueID());
+-
++            // CraftBukkit start
++            // PAIL: Check above UUID reads 1.8 properly, ie: UUIDMost / UUIDLeast
++            if (this.world != null) {
++                compound.setLong("WorldUUIDLeast", this.world.getSaveHandler().getUUID().getLeastSignificantBits());
++                compound.setLong("WorldUUIDMost", this.world.getSaveHandler().getUUID().getMostSignificantBits());
++            }
++            compound.setInteger("Bukkit.updateLevel", CURRENT_LEVEL);
++            // CraftBukkit end
+             if (this.hasCustomName())
+             {
+                 compound.setString("CustomName", this.getCustomNameTag());
+@@ -1788,6 +2052,7 @@
              {
                  compound.setBoolean("Glowing", this.glowing);
              }
@@ -218,7 +637,7 @@
  
              if (!this.tags.isEmpty())
              {
-@@ -1801,6 +1822,9 @@
+@@ -1801,6 +2066,9 @@
                  compound.setTag("Tags", nbttaglist);
              }
  
@@ -228,7 +647,25 @@
              this.writeEntityToNBT(compound);
  
              if (this.isBeingRidden())
-@@ -1907,6 +1931,10 @@
+@@ -1845,7 +2113,8 @@
+             this.motionY = nbttaglist2.getDoubleAt(1);
+             this.motionZ = nbttaglist2.getDoubleAt(2);
+ 
+-            if (Math.abs(this.motionX) > 10.0)
++            /* CraftBukkit start - Moved section down
++            if (Math.abs(this.motionX) > 10.0D)
+             {
+                 this.motionX = 0.0;
+             }
+@@ -1859,6 +2128,7 @@
+             {
+                 this.motionZ = 0.0;
+             }
++            // CraftBukkit end */
+ 
+             this.posX = nbttaglist.getDoubleAt(0);
+             this.posY = nbttaglist.getDoubleAt(1);
+@@ -1907,6 +2177,10 @@
              this.setSilent(compound.getBoolean("Silent"));
              this.setNoGravity(compound.getBoolean("NoGravity"));
              this.setGlowing(compound.getBoolean("Glowing"));
@@ -239,7 +676,67 @@
  
              if (compound.hasKey("Tags", 9))
              {
-@@ -1999,7 +2027,10 @@
+@@ -1926,6 +2200,50 @@
+             {
+                 this.setPosition(this.posX, this.posY, this.posZ);
+             }
++
++            if (this instanceof EntityLiving) {
++                EntityLiving entity = (EntityLiving) this;
++
++                // Reset the persistence for tamed animals
++                if (entity instanceof EntityTameable && !isLevelAtLeast(compound, 2) && !compound.getBoolean("PersistenceRequired")) {
++                    ((EntityLiving) entity).persistenceRequired = !(entity).canDespawn();
++                }
++            }
++            double limit = getBukkitEntity() instanceof Vehicle ? 100.0D : 10.0D;
++            if (Math.abs(this.motionX) > limit) {
++                this.motionX = 0.0D;
++            }
++
++            if (Math.abs(this.motionY) > limit) {
++                this.motionY = 0.0D;
++            }
++
++            if (Math.abs(this.motionZ) > limit) {
++                this.motionZ = 0.0D;
++            }
++
++            // Reset world
++            if (this instanceof EntityPlayer) {
++                Server server = Bukkit.getServer();
++                org.bukkit.World bworld = null;
++
++                // TODO: Remove World related checks, replaced with WorldUID
++                String worldName = compound.getString("world");
++
++                if (compound.hasKey("WorldUUIDMost") && compound.hasKey("WorldUUIDLeast")) {
++                    UUID uid = new UUID(compound.getLong("WorldUUIDMost"), compound.getLong("WorldUUIDLeast"));
++                    bworld = server.getWorld(uid);
++                } else {
++                    bworld = server.getWorld(worldName);
++                }
++
++                if (bworld == null) {
++                    EntityPlayer entityPlayer = (EntityPlayer) this;
++                    bworld = ((org.bukkit.craftbukkit.v1_12_R1.CraftServer) server).getServer().getWorldServer(entityPlayer.dimension).getWorld();
++                }
++
++                setWorld(bworld == null ? null : ((CraftWorld) bworld).getHandle());
++            }
+         }
+         catch (Throwable throwable)
+         {
+@@ -1942,7 +2260,7 @@
+     }
+ 
+     @Nullable
+-    protected final String getEntityString()
++    public final String getEntityString()
+     {
+         ResourceLocation resourcelocation = EntityList.getKey(this);
+         return resourcelocation == null ? null : resourcelocation.toString();
+@@ -1999,7 +2317,10 @@
          {
              EntityItem entityitem = new EntityItem(this.world, this.posX, this.posY + offsetY, this.posZ, stack);
              entityitem.setDefaultPickupDelay();
@@ -251,7 +748,7 @@
              return entityitem;
          }
      }
-@@ -2068,6 +2099,7 @@
+@@ -2068,6 +2389,7 @@
              this.motionX = 0.0;
              this.motionY = 0.0;
              this.motionZ = 0.0;
@@ -259,7 +756,7 @@
              this.onUpdate();
  
              if (this.isRiding())
-@@ -2115,6 +2147,7 @@
+@@ -2115,6 +2437,7 @@
              }
          }
  
@@ -267,7 +764,7 @@
          if (force || this.canBeRidden(entityIn) && entityIn.canFitPassenger(this))
          {
              if (this.isRiding())
-@@ -2150,6 +2183,7 @@
+@@ -2150,6 +2473,7 @@
          if (this.ridingEntity != null)
          {
              Entity entity = this.ridingEntity;
@@ -275,84 +772,353 @@
              this.ridingEntity = null;
              entity.removePassenger(this);
          }
-@@ -2617,8 +2651,16 @@
+@@ -2163,6 +2487,29 @@
+         }
+         else
+         {
++            com.google.common.base.Preconditions.checkState(!passenger.riddenByEntities.contains(this), "Circular entity riding! %s %s", this, passenger);
++
++            CraftEntity craft = (CraftEntity) passenger.getBukkitEntity().getVehicle();
++            Entity orig = craft == null ? null : craft.getHandle();
++            if (getBukkitEntity() instanceof Vehicle && passenger.getBukkitEntity() instanceof LivingEntity && passenger.world.isChunkLoaded((int) passenger.posX >> 4, (int) passenger.posZ >> 4, false)) { // Boolean not used
++                VehicleEnterEvent event = new VehicleEnterEvent(
++                        (Vehicle) getBukkitEntity(),
++                        passenger.getBukkitEntity()
++                );
++                Bukkit.getPluginManager().callEvent(event);
++                CraftEntity craftn = (CraftEntity) passenger.getBukkitEntity().getVehicle();
++                Entity n = craftn == null ? null : craftn.getHandle();
++                if (event.isCancelled() || n != orig) {
++                    return;
++                }
++            }
++            // Spigot start
++            org.spigotmc.event.entity.EntityMountEvent event = new org.spigotmc.event.entity.EntityMountEvent(passenger.getBukkitEntity(), this.getBukkitEntity());
++            Bukkit.getPluginManager().callEvent(event);
++            if (event.isCancelled()) {
++                return;
++            }
++            // Spigot end
+             if (!this.world.isRemote && passenger instanceof EntityPlayer && !(this.getControllingPassenger() instanceof EntityPlayer))
+             {
+                 this.riddenByEntities.add(0, passenger);
+@@ -2182,6 +2529,21 @@
+         }
+         else
+         {
++            CraftEntity craft = (CraftEntity) passenger.getBukkitEntity().getVehicle();
++            Entity orig = craft == null ? null : craft.getHandle();
++            if (getBukkitEntity() instanceof Vehicle && passenger.getBukkitEntity() instanceof LivingEntity) {
++                VehicleExitEvent event = new VehicleExitEvent(
++                        (Vehicle) getBukkitEntity(),
++                        (LivingEntity) passenger.getBukkitEntity()
++                );
++                Bukkit.getPluginManager().callEvent(event);
++                CraftEntity craftn = (CraftEntity) passenger.getBukkitEntity().getVehicle();
++                Entity n = craftn == null ? null : craftn.getHandle();
++                if (event.isCancelled() || n != orig) {
++                    return;
++                }
++            }
++            Bukkit.getPluginManager().callEvent( new org.spigotmc.event.entity.EntityDismountEvent(passenger.getBukkitEntity(), this.getBukkitEntity())); // Spigot
+             this.riddenByEntities.remove(passenger);
+             passenger.rideCooldown = 60;
+         }
+@@ -2264,7 +2626,7 @@
+         return 300;
+     }
+ 
+-    @SideOnly(Side.CLIENT)
++    //@SideOnly(Side.CLIENT) CatServer - allow mods invoke it on server
+     public void setVelocity(double x, double y, double z)
+     {
+         this.motionX = x;
+@@ -2392,12 +2754,12 @@
+         this.setFlag(5, invisible);
+     }
+ 
+-    protected boolean getFlag(int flag)
++    public boolean getFlag(int flag)
+     {
+         return (this.dataManager.get(FLAGS) & 1 << flag) != 0;
+     }
+ 
+-    protected void setFlag(int flag, boolean set)
++    public void setFlag(int flag, boolean set)
+     {
+         byte b0 = this.dataManager.get(FLAGS);
+ 
+@@ -2418,17 +2780,52 @@
+ 
+     public void setAir(int air)
+     {
+-        this.dataManager.set(AIR, air);
++//        this.dataManager.set(AIR, Integer.valueOf(air));
++        EntityAirChangeEvent event = new EntityAirChangeEvent(this.getBukkitEntity(), air);
++        event.getEntity().getServer().getPluginManager().callEvent(event);
++        if (event.isCancelled()) {
++            return;
++        }
++        this.dataManager.set(Entity.AIR, event.getAmount());
+     }
+ 
+     public void onStruckByLightning(EntityLightningBolt lightningBolt)
+     {
++        if (lightningBolt == null) lightningBolt = new EntityLightningBolt(this.world, this.posX, this.posY, this.posZ, true); // CatServer - if null, create EntityLightningBolt for Bukkit
++        final org.bukkit.entity.Entity thisBukkitEntity = this.getBukkitEntity();
++        final org.bukkit.entity.Entity stormBukkitEntity = lightningBolt.getBukkitEntity();
++        final PluginManager pluginManager = Bukkit.getPluginManager();
++
++        if (thisBukkitEntity instanceof Hanging) {
++            HangingBreakByEntityEvent hangingEvent = new HangingBreakByEntityEvent((Hanging) thisBukkitEntity, stormBukkitEntity);
++            pluginManager.callEvent(hangingEvent);
++
++            if (hangingEvent.isCancelled()) {
++                return;
++            }
++        }
++
++        if (this.isImmuneToFire) {
++            return;
++        }
++        CraftEventFactory.entityDamage = lightningBolt;
++        if (!this.attackEntityFrom(DamageSource.LIGHTNING_BOLT, 5.0F)) {
++            CraftEventFactory.entityDamage = null;
++            return;
++        }
+         this.attackEntityFrom(DamageSource.LIGHTNING_BOLT, 5.0F);
+         this.fire++;
+ 
+         if (this.fire == 0)
+         {
+-            this.setFire(8);
++            // this.setFire(8);
++            // CraftBukkit start - Call a combust event when lightning strikes
++            EntityCombustByEntityEvent entityCombustEvent = new EntityCombustByEntityEvent(stormBukkitEntity, thisBukkitEntity, 8);
++            pluginManager.callEvent(entityCombustEvent);
++            if (!entityCombustEvent.isCancelled()) {
++                this.setFire(entityCombustEvent.getDuration());
++            }
++            // CraftBukkit end
+         }
+     }
+ 
+@@ -2617,100 +3014,120 @@
      @Nullable
      public Entity changeDimension(int dimensionIn)
      {
-+        if (this.world.isRemote || this.isDead) return null;
-+        return changeDimension(dimensionIn, this.getServer().getWorld(dimensionIn).getDefaultTeleporter());
-+    }
-+
-+    @Nullable // Forge: Entities that require custom handling should override this method, not the other
-+    public Entity changeDimension(int dimensionIn, net.minecraftforge.common.util.ITeleporter teleporter)
-+    {
-         if (!this.world.isRemote && !this.isDead)
-         {
-+            if (!net.minecraftforge.common.ForgeHooks.onTravelToDimension(this, dimensionIn)) return null;
-             this.world.profiler.startSection("changeDimension");
-             MinecraftServer minecraftserver = this.getServer();
-             int i = this.dimension;
-@@ -2626,7 +2668,7 @@
-             WorldServer worldserver1 = minecraftserver.getWorld(dimensionIn);
-             this.dimension = dimensionIn;
- 
+-        if (!this.world.isRemote && !this.isDead)
+-        {
+-            this.world.profiler.startSection("changeDimension");
+-            MinecraftServer minecraftserver = this.getServer();
+-            int i = this.dimension;
+-            WorldServer worldserver = minecraftserver.getWorld(i);
+-            WorldServer worldserver1 = minecraftserver.getWorld(dimensionIn);
+-            this.dimension = dimensionIn;
+-
 -            if (i == 1 && dimensionIn == 1)
-+            if (i == 1 && dimensionIn == 1 && teleporter.isVanilla())
-             {
-                 worldserver1 = minecraftserver.getWorld(0);
-                 this.dimension = 0;
-@@ -2637,17 +2679,18 @@
-             this.world.profiler.startSection("reposition");
-             BlockPos blockpos;
- 
+-            {
+-                worldserver1 = minecraftserver.getWorld(0);
+-                this.dimension = 0;
+-            }
+-
+-            this.world.removeEntity(this);
+-            this.isDead = false;
+-            this.world.profiler.startSection("reposition");
+-            BlockPos blockpos;
+-
 -            if (dimensionIn == 1)
-+            if (dimensionIn == 1 && teleporter.isVanilla())
-             {
-                 blockpos = worldserver1.getSpawnCoordinate();
-             }
-             else
-             {
+-            {
+-                blockpos = worldserver1.getSpawnCoordinate();
+-            }
+-            else
+-            {
 -                double d0 = this.posX;
 -                double d1 = this.posZ;
-+                double moveFactor = worldserver.provider.getMovementFactor() / worldserver1.provider.getMovementFactor();
-+                double d0 = MathHelper.clamp(this.posX * moveFactor, worldserver1.getWorldBorder().minX() + 16.0, worldserver1.getWorldBorder().maxX() - 16.0);
-+                double d1 = MathHelper.clamp(this.posZ * moveFactor, worldserver1.getWorldBorder().minZ() + 16.0, worldserver1.getWorldBorder().maxZ() - 16.0);
-                 double d2 = 8.0;
- 
+-                double d2 = 8.0;
+-
 -                if (dimensionIn == -1)
-+                if (false && dimensionIn == -1)
-                 {
-                     d0 = MathHelper.clamp(
-                              d0 / 8.0, worldserver1.getWorldBorder().minX() + 16.0, worldserver1.getWorldBorder().maxX() - 16.0
-@@ -2656,7 +2699,7 @@
-                              d1 / 8.0, worldserver1.getWorldBorder().minZ() + 16.0, worldserver1.getWorldBorder().maxZ() - 16.0
-                          );
-                 }
+-                {
+-                    d0 = MathHelper.clamp(
+-                             d0 / 8.0, worldserver1.getWorldBorder().minX() + 16.0, worldserver1.getWorldBorder().maxX() - 16.0
+-                         );
+-                    d1 = MathHelper.clamp(
+-                             d1 / 8.0, worldserver1.getWorldBorder().minZ() + 16.0, worldserver1.getWorldBorder().maxZ() - 16.0
+-                         );
+-                }
 -                else if (dimensionIn == 0)
-+                else if (false && dimensionIn == 0)
-                 {
-                     d0 = MathHelper.clamp(
-                              d0 * 8.0, worldserver1.getWorldBorder().minX() + 16.0, worldserver1.getWorldBorder().maxX() - 16.0
-@@ -2670,8 +2713,7 @@
-                 d1 = MathHelper.clamp((int)d1, -29999872, 29999872);
-                 float f = this.rotationYaw;
-                 this.setLocationAndAngles(d0, this.posY, d1, 90.0F, 0.0F);
+-                {
+-                    d0 = MathHelper.clamp(
+-                             d0 * 8.0, worldserver1.getWorldBorder().minX() + 16.0, worldserver1.getWorldBorder().maxX() - 16.0
+-                         );
+-                    d1 = MathHelper.clamp(
+-                             d1 * 8.0, worldserver1.getWorldBorder().minZ() + 16.0, worldserver1.getWorldBorder().maxZ() - 16.0
+-                         );
+-                }
+-
+-                d0 = MathHelper.clamp((int)d0, -29999872, 29999872);
+-                d1 = MathHelper.clamp((int)d1, -29999872, 29999872);
+-                float f = this.rotationYaw;
+-                this.setLocationAndAngles(d0, this.posY, d1, 90.0F, 0.0F);
 -                Teleporter teleporter = worldserver1.getDefaultTeleporter();
 -                teleporter.placeInExistingPortal(this, f);
-+                teleporter.placeEntity(worldserver1, this, f);
-                 blockpos = new BlockPos(this);
-             }
- 
-@@ -2683,7 +2725,7 @@
-             {
-                 entity.copyDataFromOld(this);
- 
+-                blockpos = new BlockPos(this);
+-            }
+-
+-            worldserver.updateEntityWithOptionalForce(this, false);
+-            this.world.profiler.endStartSection("reloading");
+-            Entity entity = EntityList.newEntity((Class <? extends Entity >)this.getClass(), worldserver1);
+-
+-            if (entity != null)
+-            {
+-                entity.copyDataFromOld(this);
+-
 -                if (i == 1 && dimensionIn == 1)
-+                if (i == 1 && dimensionIn == 1 && teleporter.isVanilla())
-                 {
-                     BlockPos blockpos1 = worldserver1.getTopSolidOrLiquidBlock(worldserver1.getSpawnPoint());
-                     entity.moveToBlockPosAndAngles(blockpos1, entity.rotationYaw, entity.rotationPitch);
-@@ -2720,7 +2762,7 @@
+-                {
+-                    BlockPos blockpos1 = worldserver1.getTopSolidOrLiquidBlock(worldserver1.getSpawnPoint());
+-                    entity.moveToBlockPosAndAngles(blockpos1, entity.rotationYaw, entity.rotationPitch);
+-                }
+-                else
+-                {
+-                    entity.moveToBlockPosAndAngles(blockpos, entity.rotationYaw, entity.rotationPitch);
+-                }
+-
+-                boolean flag = entity.forceSpawn;
+-                entity.forceSpawn = true;
+-                worldserver1.spawnEntity(entity);
+-                entity.forceSpawn = flag;
+-                worldserver1.updateEntityWithOptionalForce(entity, false);
+-            }
+-
+-            this.isDead = true;
+-            this.world.profiler.endSection();
+-            worldserver.resetUpdateEntityTick();
+-            worldserver1.resetUpdateEntityTick();
+-            this.world.profiler.endSection();
+-            return entity;
+-        }
+-        else
+-        {
+-            return null;
+-        }
++        if (this.world.isRemote || this.isDead) return null;
++        WorldServer target = this.getServer().getWorld(dimensionIn);
++        return target == null ? null : this.changeDimension(dimensionIn, target.getDefaultTeleporter());
++    }
++
++    @Nullable
++    public Entity changeDimension(int dimensionIn, net.minecraftforge.common.util.ITeleporter teleporter)
++    {
++        if (this.world.isRemote || this.isDead) return null;
++        WorldServer source = (WorldServer) this.world;
++        source.profiler.startSection("changeDimension");
++        try {
++            if (!net.minecraftforge.common.ForgeHooks.onTravelToDimension(this, dimensionIn)) return null;
++            WorldServer requested = this.getServer().getWorld(dimensionIn);
++            if (requested == null) return null;
++
++            boolean vanilla = teleporter.isVanilla();
++            boolean returningFromEnd = vanilla && this.dimension == 1 && dimensionIn == 1;
++            Location enter = this.getBukkitEntity().getLocation();
++            Location proposed;
++            if (returningFromEnd) {
++                WorldServer home = this.getServer().getWorld(0);
++                BlockPos spawn = home.getTopSolidOrLiquidBlock(home.getSpawnPoint());
++                proposed = new Location(home.getWorld(), spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5,
++                        this.rotationYaw, this.rotationPitch);
++            } else if (vanilla && (dimensionIn == -1 || dimensionIn == 0 || dimensionIn == 1)) {
++                proposed = this.getServer().getPlayerList().calculateTarget(enter, requested);
++            } else {
++                double factor = source.provider.getMovementFactor() / requested.provider.getMovementFactor();
++                double x = MathHelper.clamp(this.posX * factor, requested.getWorldBorder().minX() + 16.0, requested.getWorldBorder().maxX() - 16.0);
++                double z = MathHelper.clamp(this.posZ * factor, requested.getWorldBorder().minZ() + 16.0, requested.getWorldBorder().maxZ() - 16.0);
++                proposed = new Location(requested.getWorld(), x, this.posY, z, this.rotationYaw, this.rotationPitch);
++            }
++
++            TravelAgent agent = teleporter instanceof TravelAgent travel ? travel : org.bukkit.craftbukkit.v1_12_R1.CraftTravelAgent.DEFAULT;
++            if (agent == null) return null;
++            boolean couldCreate = agent.getCanCreatePortal();
++            Location exit;
++            boolean useAgent;
++            try {
++                agent.setCanCreatePortal(false); // Non-players must not create a portal by default.
++                EntityPortalEvent event = new EntityPortalEvent(this.getBukkitEntity(), enter, proposed.clone(), agent);
++                event.useTravelAgent(vanilla && !returningFromEnd);
++                this.world.getServer().getPluginManager().callEvent(event);
++                if (event.isCancelled() || PlayerList.getTeleportWorld(event.getTo()) == null || !this.isEntityAlive() || this.world != source) return null;
++                useAgent = event.useTravelAgent();
++                exit = useAgent ? event.getPortalTravelAgent().findOrCreate(event.getTo()) : event.getTo();
++            } finally {
++                agent.setCanCreatePortal(couldCreate);
++            }
++            WorldServer destination = PlayerList.getTeleportWorld(exit);
++            if (destination == null || this.world != source || !this.isEntityAlive()) return null;
++            if (destination != requested && !returningFromEnd && destination != source
++                    && !net.minecraftforge.common.ForgeHooks.onTravelToDimension(this, destination.provider.getDimension())) return null;
++            boolean custom = !vanilla && !useAgent && requested == destination && proposed.equals(exit);
++            return this.transferTo(exit.clone(), useAgent, custom ? teleporter : null);
++        } finally {
++            // Container minecarts turn drops off before calling us. Restore them if no transfer took place.
++            if (!this.isDead && this instanceof net.minecraft.entity.item.EntityMinecartContainer) this.setDropItemsWhenDead(true);
++            source.profiler.endSection();
++        }
++    }
++
++    @Nullable
++    public Entity teleportTo(Location exit, boolean portal) {
++        WorldServer destination = PlayerList.getTeleportWorld(exit);
++        if (this.world.isRemote || this.isDead || destination == null) return null;
++        if (destination != this.world && !net.minecraftforge.common.ForgeHooks.onTravelToDimension(this, destination.provider.getDimension())) return null;
++        return this.transferTo(exit.clone(), portal, null);
++    }
++
++    @Nullable
++    private Entity transferTo(Location exit, boolean portal, @Nullable net.minecraftforge.common.util.ITeleporter custom) {
++        WorldServer source = (WorldServer) this.world;
++        WorldServer destination = PlayerList.getTeleportWorld(exit);
++        if (destination == null || this.isDead) return null;
++        org.bukkit.util.Vector velocity = this.getBukkitEntity().getVelocity();
++        if (portal) destination.getDefaultTeleporter().adjustExit(this, exit, velocity);
++        if (PlayerList.getTeleportWorld(exit) != destination || this.world != source || this.isDead) return null;
++        velocity.checkFinite();
++
++        // Keep the source intact until construction and both Forge/Bukkit spawn hooks have succeeded.
++        Entity moved = source == destination ? this : EntityList.newEntity(this.getClass(), destination);
++        if (moved == null) return null;
++        if (moved != this) moved.copyDataFromOld(this);
++        moved.dimension = destination.provider.getDimension();
++        moved.setLocationAndAngles(exit.getX(), exit.getY(), exit.getZ(), exit.getYaw(), exit.getPitch());
++        moved.motionX = velocity.getX();
++        moved.motionY = velocity.getY();
++        moved.motionZ = velocity.getZ();
++        if (custom != null) custom.placeEntity(destination, moved, this.rotationYaw);
++        if (moved == this) return this;
++        if (moved.isDead || moved.world != destination) return null;
++
++        // Explicit chunk loading avoids forceSpawn bypassing an effective EntityJoinWorldEvent cancellation.
++        destination.getChunk(new BlockPos(moved));
++        boolean force = moved.forceSpawn;
++        try {
++            moved.forceSpawn = false;
++            if (!destination.spawnEntity(moved)) return null;
++        } finally {
++            moved.forceSpawn = force;
++        }
++        // This can run inside World.updateEntities. The owning tick removes the dead source from its list.
++        this.setDropItemsWhenDead(false);
++        source.removeEntity(this);
++        if (this instanceof EntityLiving living) living.clearLeashed(true, false);
++        CraftEntity wrapper = this.getBukkitEntity();
++        wrapper.setHandle(moved);
++        moved.bukkitEntity = wrapper;
++        destination.updateEntityWithOptionalForce(moved, false);
++        source.resetUpdateEntityTick();
++        destination.resetUpdateEntityTick();
++        return moved;
+     }
+ 
+     public boolean isNonBoss()
+@@ -2720,7 +3137,7 @@
  
      public float getExplosionResistance(Explosion explosionIn, World worldIn, BlockPos pos, IBlockState blockStateIn)
      {
@@ -361,7 +1127,47 @@
      }
  
      public boolean canExplosionDestroyBlock(Explosion explosionIn, World worldIn, BlockPos pos, IBlockState blockStateIn, float p_174816_5_)
-@@ -3032,6 +3074,263 @@
+@@ -2839,6 +3256,11 @@
+ 
+     public void setCustomNameTag(String name)
+     {
++        // CraftBukkit start - Add a sane limit for name length
++        if (name.length() > 256) {
++            name = name.substring(0, 256);
++        }
++        // CraftBukkit end
+         this.dataManager.set(CUSTOM_NAME, name);
+     }
+ 
+@@ -2922,7 +3344,26 @@
+ 
+     public void setEntityBoundingBox(AxisAlignedBB bb)
+     {
+-        this.boundingBox = bb;
++//        this.boundingBox = bb;
++        if (bb == null) return; // CatServer - Prevent NPE
++        double a = bb.minX,
++                b = bb.minY,
++                c = bb.minZ,
++                d = bb.maxX,
++                e = bb.maxY,
++                f = bb.maxZ;
++        double len = bb.maxX - bb.minX;
++        if (len < 0) d = a;
++        if (len > 64) d = a + 64.0;
++
++        len = bb.maxY - bb.minY;
++        if (len < 0) e = b;
++        if (len > 64) e = b + 64.0;
++
++        len = bb.maxZ - bb.minZ;
++        if (len < 0) f = c;
++        if (len > 64) f = c + 64.0;
++        this.boundingBox = new AxisAlignedBB(a, b, c, d, e, f);
+     }
+ 
+     public float getEyeHeight()
+@@ -3032,6 +3473,263 @@
          EnchantmentHelper.applyArthropodEnchantments(entityLivingBaseIn, entityIn);
      }
  
@@ -625,7 +1431,7 @@
      public void addTrackingPlayer(EntityPlayerMP player)
      {
      }
-@@ -3092,7 +3391,7 @@
+@@ -3092,7 +3790,7 @@
  
      public List<Entity> getPassengers()
      {
@@ -634,3 +1440,12 @@
      }
  
      public boolean isPassenger(Entity entityIn)
+@@ -3192,7 +3890,7 @@
+         return SoundCategory.NEUTRAL;
+     }
+ 
+-    protected int getFireImmuneTicks()
++    public int getFireImmuneTicks()
+     {
+         return 1;
+     }

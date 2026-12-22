@@ -1,5 +1,14 @@
 --- before/net/minecraft/inventory/Slot.java
 +++ after/net/minecraft/inventory/Slot.java
+@@ -8,7 +8,7 @@
+ 
+ public class Slot
+ {
+-    private final int slotIndex;
++    public final int slotIndex; // CatServer - private -> public
+     public final IInventory inventory;
+     public int slotNumber;
+     public int xPos;
 @@ -90,7 +90,7 @@
      @SideOnly(Side.CLIENT)
      public String getSlotTexture()

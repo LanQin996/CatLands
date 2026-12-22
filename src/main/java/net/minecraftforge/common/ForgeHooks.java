@@ -45,8 +45,7 @@ import com.google.gson.JsonParseException;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementManager;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockLiquid;
+import net.minecraft.block.*;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -67,16 +66,7 @@ import net.minecraft.init.Items;
 import net.minecraft.inventory.ContainerRepair;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemAxe;
-import net.minecraft.item.ItemBucket;
-import net.minecraft.item.ItemEnchantedBook;
-import net.minecraft.item.ItemMonsterPlacer;
-import net.minecraft.item.ItemPickaxe;
-import net.minecraft.item.ItemPotion;
-import net.minecraft.item.ItemSpade;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.ItemTippedArrow;
+import net.minecraft.item.*;
 import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -91,15 +81,7 @@ import net.minecraft.potion.PotionUtils;
 import net.minecraft.stats.StatList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityNote;
-import net.minecraft.util.DamageSource;
-import net.minecraft.util.EnumActionResult;
-import net.minecraft.util.EnumFacing;
-import net.minecraft.util.EnumHand;
-import net.minecraft.util.IntIdentityHashBiMap;
-import net.minecraft.util.JsonUtils;
-import net.minecraft.util.NonNullList;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.WeightedRandom;
+import net.minecraft.util.*;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.MathHelper;
@@ -120,6 +102,7 @@ import net.minecraft.world.storage.loot.conditions.LootCondition;
 import net.minecraftforge.common.crafting.CraftingHelper;
 import net.minecraftforge.common.crafting.JsonContext;
 import net.minecraftforge.common.util.BlockSnapshot;
+import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.AnvilUpdateEvent;
 import net.minecraftforge.event.DifficultyChangeEvent;
 import net.minecraftforge.event.ForgeEventFactory;
@@ -155,17 +138,19 @@ import net.minecraftforge.fml.common.eventhandler.Event;
 import net.minecraftforge.fml.common.network.handshake.NetworkDispatcher;
 import net.minecraftforge.fml.common.network.handshake.NetworkDispatcher.ConnectionType;
 import net.minecraftforge.fml.common.registry.ForgeRegistries;
-import net.minecraftforge.registries.DataSerializerEntry;
-import net.minecraftforge.registries.ForgeRegistry;
-import net.minecraftforge.registries.GameData;
-import net.minecraftforge.registries.IForgeRegistry;
-import net.minecraftforge.registries.RegistryManager;
+import net.minecraftforge.registries.*;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
 import org.apache.commons.io.FilenameUtils;
 import org.apache.commons.io.IOUtils;
+import org.bukkit.Location;
+import org.bukkit.TreeType;
+import org.bukkit.block.BlockState;
+import org.bukkit.craftbukkit.v1_12_R1.block.CraftBlockState;
+import org.bukkit.entity.Player;
+import org.bukkit.event.world.StructureGrowEvent;
 
 public class ForgeHooks
 {
@@ -709,10 +694,18 @@ public class ForgeHooks
     @Nullable
     public static EntityItem onPlayerTossEvent(@Nonnull EntityPlayer player, @Nonnull ItemStack item, boolean includeName)
     {
-        player.captureDrops = true;
-        EntityItem ret = player.dropItem(item, false, includeName);
-        player.capturedDrops.clear();
-        player.captureDrops = false;
+        // A plugin can toss another item while a death or another toss is already capturing.
+        boolean wasCapturing = player.captureDrops;
+        ArrayList<EntityItem> previousDrops = player.capturedDrops;
+        EntityItem ret;
+        try {
+            player.captureDrops = true;
+            player.capturedDrops = new ArrayList<>();
+            ret = player.dropItem(item, false, includeName);
+        } finally {
+            player.capturedDrops = previousDrops;
+            player.captureDrops = wasCapturing;
+        }
 
         if (ret == null)
         {
@@ -725,8 +718,9 @@ public class ForgeHooks
             return null;
         }
 
-        if (!player.world.isRemote)
-        {
+        if (wasCapturing) {
+            previousDrops.add(event.getEntityItem());
+        } else if (!player.world.isRemote) {
             player.getEntityWorld().spawnEntity(event.getEntityItem());
         }
         return event.getEntityItem();
@@ -849,7 +843,7 @@ public class ForgeHooks
         }
 
         // Tell client the block is gone immediately then process events
-        if (world.getTileEntity(pos) == null)
+        if (world.getTileEntity(pos) == null  && !(entityPlayer instanceof FakePlayer))
         {
             SPacketBlockChange packet = new SPacketBlockChange(world, pos);
             packet.blockState = Blocks.AIR.getDefaultState();
@@ -863,7 +857,7 @@ public class ForgeHooks
         MinecraftForge.EVENT_BUS.post(event);
 
         // Handle if the event is canceled
-        if (event.isCanceled())
+        if (event.isCanceled() && !(entityPlayer instanceof FakePlayer))
         {
             // Let the client know the block still exists
             entityPlayer.connection.sendPacket(new SPacketBlockChange(world, pos));
@@ -878,98 +872,124 @@ public class ForgeHooks
                     entityPlayer.connection.sendPacket(pkt);
                 }
             }
+
+            // Send other half of the door
+            if (state.getBlock() instanceof BlockDoor) {
+                boolean bottom = state.getValue(BlockDoor.HALF) == BlockDoor.EnumDoorHalf.LOWER;
+                entityPlayer.connection.sendPacket(new SPacketBlockChange(world, bottom ? pos.up() : pos.down()));
+            }
         }
         return event.isCanceled() ? -1 : event.getExpToDrop();
     }
 
     public static EnumActionResult onPlaceItemIntoWorld(@Nonnull ItemStack itemstack, @Nonnull EntityPlayer player, @Nonnull World world, @Nonnull BlockPos pos, @Nonnull EnumFacing side, float hitX, float hitY, float hitZ, @Nonnull EnumHand hand)
     {
-        // handle all placement events here
+        // The outer operation owns the snapshots for a nested item use (multi-block placements).
+        Item usedItem = itemstack.getItem();
+        if (world.captureBlockSnapshots) {
+            return usedItem.onItemUse(player, world, pos, hand, side, hitX, hitY, hitZ);
+        }
         int meta = itemstack.getItemDamage();
         int size = itemstack.getCount();
-        NBTTagCompound nbt = null;
-        if (itemstack.getTagCompound() != null)
-        {
-            nbt = itemstack.getTagCompound().copy();
+        NBTTagCompound nbt = itemstack.getTagCompound() == null ? null : itemstack.getTagCompound().copy();
+        boolean oldBlockReplaceable = world.getBlockState(pos).getMaterial().isReplaceable();
+        Block clicked = world.getBlockState(pos).getBlock();
+        boolean growTree = usedItem instanceof ItemDye && itemstack.getMetadata() == 15
+                && (clicked == Blocks.SAPLING || clicked instanceof BlockMushroom);
+        var feedback = new org.catlands.bridge.PlacementEffects();
+        var previousSnapshots = world.capturedBlockSnapshots;
+        var blockSnapshots = new ArrayList<BlockSnapshot>();
+        boolean previousTreeCapture = world.captureTreeGeneration;
+        EnumActionResult ret;
+        try {
+            world.capturedBlockSnapshots = blockSnapshots;
+            world.captureBlockSnapshots = !(usedItem instanceof ItemBucket);
+            world.captureTreeGeneration = growTree;
+            ret = feedback.capture(() -> usedItem.onItemUse(player, world, pos, hand, side, hitX, hitY, hitZ));
+        } finally {
+            world.capturedBlockSnapshots = previousSnapshots;
+            world.captureBlockSnapshots = false;
+            world.captureTreeGeneration = previousTreeCapture;
+        }
+        if (ret != EnumActionResult.SUCCESS) return ret;
+
+        // Both event systems should see the original stack, even if the last item was consumed.
+        int newSize = itemstack.getCount();
+        int newMeta = itemstack.getItemDamage();
+        NBTTagCompound newNBT = itemstack.getTagCompound() == null ? null : itemstack.getTagCompound().copy();
+        itemstack.setCount(size);
+        itemstack.setItemDamage(meta);
+        itemstack.setTagCompound(nbt);
+
+        if (growTree && !blockSnapshots.isEmpty()) {
+            List<BlockState> blocks = new ArrayList<>();
+            for (BlockSnapshot snapshot : blockSnapshots) blocks.add(new CraftBlockState(snapshot));
+            TreeType type = BlockSapling.treeType;
+            BlockSapling.treeType = null;
+            if (type != null) {
+                Location location = new Location(world.getWorld(), pos.getX(), pos.getY(), pos.getZ());
+                StructureGrowEvent event = new StructureGrowEvent(location, type, usedItem == Items.DYE,
+                        (Player) player.getBukkitEntity(), blocks);
+                org.bukkit.Bukkit.getPluginManager().callEvent(event);
+                if (event.isCancelled()) return EnumActionResult.FAIL;
+            }
+            for (BlockState block : blocks) block.update(true);
+            blockSnapshots.clear(); // Tree snapshots record the new state, not the old one.
         }
 
-        if (!(itemstack.getItem() instanceof ItemBucket)) // if not bucket
-        {
-            world.captureBlockSnapshots = true;
+        BlockEvent.PlaceEvent placeEvent = null;
+        if (blockSnapshots.size() > 1) {
+            placeEvent = ForgeEventFactory.onPlayerMultiBlockPlace(player, blockSnapshots, side, hand);
+        } else if (!blockSnapshots.isEmpty()) {
+            placeEvent = ForgeEventFactory.onPlayerBlockPlace(player, blockSnapshots.getFirst(), side, hand);
+        }
+        if (placeEvent != null && placeEvent.isCanceled()) {
+            boolean restoring = world.restoringBlockSnapshots;
+            try {
+                world.restoringBlockSnapshots = true;
+                for (BlockSnapshot snapshot : Lists.reverse(blockSnapshots)) snapshot.restore(true, false);
+            } finally {
+                world.restoringBlockSnapshots = restoring;
+            }
+            if (player instanceof EntityPlayerMP mp && !(mp instanceof FakePlayer)) {
+                mp.getBukkitEntity().updateInventory();
+            }
+            return EnumActionResult.FAIL;
         }
 
-        EnumActionResult ret = itemstack.getItem().onItemUse(player, world, pos, hand, side, hitX, hitY, hitZ);
-        world.captureBlockSnapshots = false;
-
-        if (ret == EnumActionResult.SUCCESS)
+        itemstack.setCount(newSize);
+        itemstack.setItemDamage(newMeta);
+        itemstack.setTagCompound(newNBT);
+        for (BlockSnapshot snap : blockSnapshots)
         {
-            // save new item data
-            int newMeta = itemstack.getItemDamage();
-            int newSize = itemstack.getCount();
-            NBTTagCompound newNBT = null;
-            if (itemstack.getTagCompound() != null)
+            int updateFlag = snap.getFlag();
+            IBlockState oldBlock = snap.getReplacedBlock();
+            IBlockState newBlock = world.getBlockState(snap.getPos());
+            if (!newBlock.getBlock().hasTileEntity(newBlock)) // Containers get placed automatically
             {
-                newNBT = itemstack.getTagCompound().copy();
-            }
-            BlockEvent.PlaceEvent placeEvent = null;
-            @SuppressWarnings("unchecked")
-            List<BlockSnapshot> blockSnapshots = (List<BlockSnapshot>)world.capturedBlockSnapshots.clone();
-            world.capturedBlockSnapshots.clear();
-
-            // make sure to set pre-placement item data for event
-            itemstack.setItemDamage(meta);
-            itemstack.setCount(size);
-            if (nbt != null)
-            {
-                itemstack.setTagCompound(nbt);
-            }
-            if (blockSnapshots.size() > 1)
-            {
-                placeEvent = ForgeEventFactory.onPlayerMultiBlockPlace(player, blockSnapshots, side, hand);
-            }
-            else if (blockSnapshots.size() == 1)
-            {
-                placeEvent = ForgeEventFactory.onPlayerBlockPlace(player, blockSnapshots.getFirst(), side, hand);
+                newBlock.getBlock().onBlockAdded(world, snap.getPos(), newBlock);
             }
 
-            if (placeEvent != null && placeEvent.isCanceled())
-            {
-                ret = EnumActionResult.FAIL; // cancel placement
-                // revert back all captured blocks
-                for (BlockSnapshot blocksnapshot : Lists.reverse(blockSnapshots))
-                {
-                    world.restoringBlockSnapshots = true;
-                    blocksnapshot.restore(true, false);
-                    world.restoringBlockSnapshots = false;
+            world.markAndNotifyBlock(snap.getPos(), null, oldBlock, newBlock, updateFlag);
+        }
+        player.addStat(StatList.getObjectUseStats(usedItem));
+        if (usedItem == Items.SKULL) { // Special case skulls to allow wither spawns to be cancelled
+            BlockPos bp = pos;
+            if (!oldBlockReplaceable) {
+                if (!world.getBlockState(pos).getMaterial().isSolid()) {
+                    bp = null;
+                } else {
+                    bp = bp.offset(side);
                 }
             }
-            else
-            {
-                // Change the stack to its new content
-                itemstack.setItemDamage(newMeta);
-                itemstack.setCount(newSize);
-                if (nbt != null)
-                {
-                    itemstack.setTagCompound(newNBT);
+            if (bp != null) {
+                TileEntity te = world.getTileEntity(bp);
+                if (te instanceof net.minecraft.tileentity.TileEntitySkull) {
+                    Blocks.SKULL.checkWitherSpawn(world, bp, (net.minecraft.tileentity.TileEntitySkull) te);
                 }
-
-                for (BlockSnapshot snap : blockSnapshots)
-                {
-                    int updateFlag = snap.getFlag();
-                    IBlockState oldBlock = snap.getReplacedBlock();
-                    IBlockState newBlock = world.getBlockState(snap.getPos());
-                    if (!newBlock.getBlock().hasTileEntity(newBlock)) // Containers get placed automatically
-                    {
-                        newBlock.getBlock().onBlockAdded(world, snap.getPos(), newBlock);
-                    }
-
-                    world.markAndNotifyBlock(snap.getPos(), null, oldBlock, newBlock, updateFlag);
-                }
-                player.addStat(StatList.getObjectUseStats(itemstack.getItem()));
             }
         }
-        world.capturedBlockSnapshots.clear();
-
+        feedback.commit();
         return ret;
     }
 
@@ -1423,6 +1443,7 @@ public class ForgeHooks
 
     public static void sendRecipeBook(NetHandlerPlayServer connection, State state, List<IRecipe> recipes, List<IRecipe> display, boolean isGuiOpen, boolean isFilteringCraftable)
     {
+        if (connection == null) return; // CatServer
         NetworkDispatcher disp = NetworkDispatcher.get(connection.getNetworkManager());
         //Not sure how it could ever be null, but screw it lets protect against it. Could Error the client but we dont care if they are asking for this stuff in the wrong state!
         ConnectionType type = disp == null || disp.getConnectionType() == null ? ConnectionType.MODDED : disp.getConnectionType();

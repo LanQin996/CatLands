@@ -32,3 +32,13 @@
                              {
                                  this.setBlockAndNotifyAdequately(worldIn, blockpos, this.leavesMetadata);
                              }
+@@ -64,6 +64,9 @@
+                     }
+                 }
+             }
++        // CraftBukkit start - Return false if gen was unsuccessful
++        } else {
++            return false;
+         }
+ 
+         return true;

@@ -9,7 +9,23 @@
                      {
                          this.facing = EnumFacing.random(random);
                          BlockPos blockpos = new BlockPos(this.entity.posX, this.entity.posY + 0.5, this.entity.posZ)
-@@ -301,7 +301,7 @@
+@@ -243,11 +243,10 @@
+ 
+                     if (BlockSilverfish.canContainSilverfish(iblockstate))
+                     {
+-                        world.setBlockState(
+-                            blockpos,
+-                            Blocks.MONSTER_EGG.getDefaultState().withProperty(BlockSilverfish.VARIANT, BlockSilverfish.EnumType.forModelBlock(iblockstate)),
+-                            3
+-                        );
++                        if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callEntityChangeBlockEvent(this.entity, blockpos, Blocks.MONSTER_EGG, Block.getIdFromBlock(BlockSilverfish.getBlockById(iblockstate.getBlock().getMetaFromState(iblockstate)))).isCancelled()) {
++                            return;
++                        }
++                        world.setBlockState(blockpos, Blocks.MONSTER_EGG.getDefaultState().withProperty(BlockSilverfish.VARIANT, BlockSilverfish.EnumType.forModelBlock(iblockstate)), 3);
+                         this.entity.spawnExplosionParticle();
+                         this.entity.setDead();
+                     }
+@@ -301,7 +300,7 @@
  
                                  if (iblockstate.getBlock() == Blocks.MONSTER_EGG)
                                  {

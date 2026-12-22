@@ -8,7 +8,7 @@
  import net.minecraftforge.fml.relauncher.Side;
  import net.minecraftforge.fml.relauncher.SideOnly;
  import org.apache.logging.log4j.LogManager;
-@@ -49,21 +50,21 @@
+@@ -49,27 +50,36 @@
      {
          protected NioEventLoopGroup load()
          {
@@ -33,7 +33,24 @@
          }
      };
      private final MinecraftServer server;
-@@ -79,6 +80,7 @@
+     public volatile boolean isAlive;
+-    private final List<ChannelFuture> endpoints = Collections.synchronizedList(Lists.newArrayList());
+-    private final List<NetworkManager> networkManagers = Collections.synchronizedList(Lists.newArrayList());
++    private final List<ChannelFuture> endpoints = Collections.<ChannelFuture>synchronizedList(Lists.newArrayList());
++    private final List<NetworkManager> networkManagers = Collections.<NetworkManager>synchronizedList(Lists.newArrayList());
++    // Paper start - prevent blocking on adding a new network manager while the server is ticking
++    private final List<NetworkManager> pending = Collections.<NetworkManager>synchronizedList(Lists.newArrayList());
++    private void addPending() {
++        synchronized (pending) {
++            this.networkManagers.addAll(pending);
++            pending.clear();
++        }
++    }
++    // Paper end
+ 
+     public NetworkSystem(MinecraftServer server)
+     {
+@@ -79,6 +89,7 @@
  
      public void addEndpoint(InetAddress address, int port) throws IOException
      {
@@ -41,7 +58,7 @@
          synchronized (this.endpoints)
          {
              Class <? extends ServerSocketChannel > oclass;
-@@ -116,7 +118,7 @@
+@@ -116,14 +127,14 @@
                      }
  
                      p_initChannel_1_.pipeline()
@@ -50,7 +67,15 @@
                      .addLast("legacy_query", new LegacyPingHandler(NetworkSystem.this))
                      .addLast("splitter", new NettyVarint21FrameDecoder())
                      .addLast("decoder", new NettyPacketDecoder(EnumPacketDirection.SERVERBOUND))
-@@ -154,7 +156,7 @@
+                     .addLast("prepender", new NettyVarint21FrameEncoder())
+                     .addLast("encoder", new NettyPacketEncoder(EnumPacketDirection.CLIENTBOUND));
+                     NetworkManager networkmanager = new NetworkManager(EnumPacketDirection.SERVERBOUND);
+-                    NetworkSystem.this.networkManagers.add(networkmanager);
++                    pending.add(networkmanager);
+                     p_initChannel_1_.pipeline().addLast("packet_handler", networkmanager);
+                     networkmanager.setNetHandler(new NetHandlerHandshakeTCP(NetworkSystem.this.server, networkmanager));
+                 }
+@@ -154,7 +165,7 @@
                      NetworkSystem.this.networkManagers.add(networkmanager);
                      p_initChannel_1_.pipeline().addLast("packet_handler", networkmanager);
                  }
@@ -59,3 +84,28 @@
              this.endpoints.add(channelfuture);
          }
  
+@@ -182,6 +193,14 @@
+     {
+         synchronized (this.networkManagers)
+         {
++            // Spigot Start
++            addPending(); // Paper
++            // This prevents players from 'gaming' the server, and strategically relogging to increase their position in the tick order
++            if (org.spigotmc.SpigotConfig.playerShuffle > 0 && MinecraftServer.currentTick % org.spigotmc.SpigotConfig.playerShuffle == 0)
++            {
++                Collections.shuffle(this.networkManagers);
++            }
++            // Spigot End
+             Iterator<NetworkManager> iterator = this.networkManagers.iterator();
+ 
+             while (iterator.hasNext())
+@@ -227,6 +246,9 @@
+                     }
+                     else
+                     {
++                        // Spigot Start - Fix a race condition where a NetworkManager could be unregistered just before connection.
++                        if (networkmanager.preparing) continue;
++                        // Spigot End
+                         iterator.remove();
+                         networkmanager.handleDisconnection();
+                     }

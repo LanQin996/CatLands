@@ -1,6 +1,18 @@
 --- before/net/minecraft/world/gen/ChunkProviderServer.java
 +++ after/net/minecraft/world/gen/ChunkProviderServer.java
-@@ -34,6 +34,7 @@
+@@ -25,15 +25,18 @@
+ import net.minecraft.world.chunk.storage.IChunkLoader;
+ import org.apache.logging.log4j.LogManager;
+ import org.apache.logging.log4j.Logger;
++import org.bukkit.event.world.ChunkUnloadEvent;
+ 
++// TODO: This class needs serious testing.
+ public class ChunkProviderServer implements IChunkProvider
+ {
+     private static final Logger LOGGER = LogManager.getLogger();
+-    private final Set<Long> droppedChunks = Sets.newHashSet();
++    public final Set<Long> droppedChunks = Sets.newHashSet();
+     public final IChunkGenerator chunkGenerator;
      public final IChunkLoader chunkLoader;
      public final Long2ObjectMap<Chunk> loadedChunks = new Long2ObjectOpenHashMap<>(8192);
      public final WorldServer world;
@@ -8,7 +20,15 @@
  
      public ChunkProviderServer(WorldServer worldObjIn, IChunkLoader chunkLoaderIn, IChunkGenerator chunkGeneratorIn)
      {
-@@ -82,20 +83,49 @@
+@@ -79,23 +82,58 @@
+         return chunk;
+     }
+ 
++    // Is it copy of method above?
++    public Chunk getChunkIfLoaded(int x, int z) {
++        return loadedChunks.get(ChunkPos.asLong(x, z));
++    }
++
      @Nullable
      public Chunk loadChunk(int x, int z)
      {
@@ -23,6 +43,7 @@
          if (chunk == null)
          {
 -            chunk = this.loadChunkFromFile(x, z);
++            if ((net.minecraftforge.common.ForgeChunkManager.dormantChunkCacheSize > 0 || !(this.chunkLoader instanceof net.minecraft.world.chunk.storage.AnvilChunkLoader)) && catserver.server.AsyncCatcher.checkAsync("load chunk")) return catserver.server.AsyncCatcher.ensureExecuteOnPrimaryThread(() -> loadChunk(x, z, runnable)); // CatServer - Async will break forge dormant chunk cache
 +            long pos = ChunkPos.asLong(x, z);
  
 -            if (chunk != null)
@@ -36,7 +57,8 @@
 +                {
                  this.loadedChunks.put(ChunkPos.asLong(x, z), chunk);
                  chunk.onLoad();
-                 chunk.populate(this, this.chunkGenerator);
+-                chunk.populate(this, this.chunkGenerator);
++                chunk.populateCB(this, this.chunkGenerator, false);
 +                }
 +
 +                loadingChunks.remove(pos);
@@ -60,7 +82,75 @@
          return chunk;
      }
  
-@@ -222,6 +252,11 @@
+@@ -106,6 +144,7 @@
+ 
+         if (chunk == null)
+         {
++            world.timings.syncChunkLoadTimer.startTiming(); // Spigot
+             long i = ChunkPos.asLong(x, z);
+ 
+             try
+@@ -124,11 +163,45 @@
+ 
+             this.loadedChunks.put(i, chunk);
+             chunk.onLoad();
+-            chunk.populate(this, this.chunkGenerator);
+-        }
+-
+-        return chunk;
+-    }
++            chunk.populateCB(this, this.chunkGenerator, true);
++            world.timings.syncChunkLoadTimer.stopTiming(); // Spigot
++        }
++
++        return chunk;
++    }
++
++    // CatServer start
++    public Chunk provideChunk(int x, int z, Runnable runnable) {
++        return provideChunk(x, z, runnable, true);
++    }
++
++    public Chunk provideChunk(int x, int z, Runnable runnable, boolean generate) {
++        Chunk chunk = this.loadChunk(x, z, runnable);
++
++        if (chunk == null && generate) {
++            world.timings.syncChunkLoadTimer.startTiming(); // Spigot
++            long i = ChunkPos.asLong(x, z);
++
++            try {
++                chunk = this.chunkGenerator.generateChunk(x, z);
++            } catch (Throwable throwable) {
++                CrashReport crashreport = CrashReport.makeCrashReport(throwable, "Exception generating new chunk");
++                CrashReportCategory crashreportcategory = crashreport.makeCategory("Chunk to be generated");
++                crashreportcategory.addCrashSection("Location", String.format("%d,%d", x, z));
++                crashreportcategory.addCrashSection("Position hash", Long.valueOf(i));
++                crashreportcategory.addCrashSection("Generator", this.chunkGenerator);
++                throw new ReportedException(crashreport);
++            }
++
++            this.loadedChunks.put(i, chunk);
++            chunk.onLoad();
++            chunk.populateCB(this, this.chunkGenerator, true);
++            world.timings.syncChunkLoadTimer.stopTiming(); // Spigot
++        }
++
++        return chunk;
++    }
++    // CatServer end
+ 
+     @Nullable
+     private Chunk loadChunkFromFile(int x, int z)
+@@ -215,35 +288,89 @@
+         this.chunkLoader.flush();
+     }
+ 
+-    @Override
++    private static final double UNLOAD_QUEUE_RESIZE_FACTOR = 0.96;
++
+     public boolean tick()
+     {
+         if (!this.world.disableLevelSaving)
          {
              if (!this.droppedChunks.isEmpty())
              {
@@ -69,23 +159,83 @@
 +                    this.droppedChunks.remove(ChunkPos.asLong(forced.x, forced.z));
 +                }
 +
++                // Spigot start
++                org.spigotmc.SlackActivityAccountant activityAccountant = net.minecraft.server.MinecraftServer.getServerInst().slackActivityAccountant;
++                activityAccountant.startActivity(0.5);
++                int targetSize = (int) (this.droppedChunks.size() * UNLOAD_QUEUE_RESIZE_FACTOR);
++                // Spigot end
++
                  Iterator<Long> iterator = this.droppedChunks.iterator();
  
-                 for (int i = 0; i < 100 && iterator.hasNext(); iterator.remove())
-@@ -232,6 +267,7 @@
+-                for (int i = 0; i < 100 && iterator.hasNext(); iterator.remove())
++                while (iterator.hasNext()) // Spigot
+                 {
+                     Long olong = iterator.next();
+-                    Chunk chunk = this.loadedChunks.get(olong);
++                    iterator.remove(); // Spigot
++                    Chunk chunk = (Chunk)this.loadedChunks.get(olong);
+ 
                      if (chunk != null && chunk.unloadQueued)
                      {
-                         chunk.onUnload();
-+                        net.minecraftforge.common.ForgeChunkManager.putDormantChunk(ChunkPos.asLong(chunk.x, chunk.z), chunk);
-                         this.saveChunkData(chunk);
-                         this.saveChunkExtraData(chunk);
-                         this.loadedChunks.remove(olong);
-@@ -239,6 +275,8 @@
+-                        chunk.onUnload();
+-                        this.saveChunkData(chunk);
+-                        this.saveChunkExtraData(chunk);
+-                        this.loadedChunks.remove(olong);
+-                        i++;
++                        if (!unloadChunk(chunk, true)) {
++                            continue;
++                        }
++
++                        // Spigot start
++                        if (this.droppedChunks.size() <= targetSize && activityAccountant.activityTimeIsExhausted()) {
++                            break;
++                        }
++                        // Spigot end
                      }
                  }
++
++                activityAccountant.endActivity(); // Spigot
              }
 +
-+            if (this.loadedChunks.isEmpty()) net.minecraftforge.common.DimensionManager.unloadWorld(this.world.provider.getDimension());
++            if (this.loadedChunks.isEmpty() && !net.minecraftforge.common.DimensionManager.isBukkitDimension(this.world.provider.getDimension()) && catserver.server.CatServer.getConfig().autoUnloadDimensions.contains(this.world.provider.getDimension())) net.minecraftforge.common.DimensionManager.unloadWorld(this.world.provider.getDimension()); // CatServer - Ignore Bukkit world and use unload list
  
              this.chunkLoader.chunkTick();
          }
+ 
+         return false;
++    }
++
++    public boolean unloadChunk(Chunk chunk, boolean save) {
++        ChunkUnloadEvent event = new ChunkUnloadEvent(chunk.bukkitChunk, save);
++        this.world.getServer().getPluginManager().callEvent(event);
++        if (event.isCancelled()) {
++            return false;
++        }
++        save = event.isSaveChunk();
++
++        // Update neighbor counts
++        for (int x = -2; x < 3; x++) {
++            for (int z = -2; z < 3; z++) {
++                if (x == 0 && z == 0) {
++                    continue;
++                }
++
++                Chunk neighbor = this.getChunkIfLoaded(chunk.x + x, chunk.z + z);
++                if (neighbor != null) {
++                    neighbor.setNeighborUnloaded(-x, -z);
++                    chunk.setNeighborUnloaded(x, z);
++                }
++            }
++        }
++        // Moved from unloadChunks above
++        chunk.onUnload();
++        if (save) {
++            net.minecraftforge.common.ForgeChunkManager.putDormantChunk(ChunkPos.asLong(chunk.x, chunk.z), chunk);
++            this.saveChunkData(chunk);
++            this.saveChunkExtraData(chunk);
++        }
++        this.loadedChunks.remove(chunk.chunkKey);
++        return true;
+     }
+ 
+     public boolean canSave()

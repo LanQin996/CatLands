@@ -1,6 +1,19 @@
 --- before/net/minecraft/entity/item/EntityMinecart.java
 +++ after/net/minecraft/entity/item/EntityMinecart.java
-@@ -71,6 +71,20 @@
+@@ -35,6 +35,12 @@
+ import net.minecraft.world.WorldServer;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.Location;
++import org.bukkit.entity.Vehicle;
++import org.bukkit.event.vehicle.VehicleDamageEvent;
++import org.bukkit.event.vehicle.VehicleDestroyEvent;
++import org.bukkit.event.vehicle.VehicleEntityCollisionEvent;
++import org.bukkit.util.Vector;
+ 
+ public abstract class EntityMinecart extends Entity implements IWorldNameable
+ {
+@@ -71,6 +77,31 @@
      @SideOnly(Side.CLIENT)
      private double velocityZ;
  
@@ -18,10 +31,21 @@
 +    protected float maxSpeedAirVertical = defaultMaxSpeedAirVertical;
 +    protected double dragAir = defaultDragAir;
 +
++    // CraftBukkit start - Use Forge vars from above
++    public boolean slowWhenEmpty = true;
++    private double derailedX = 0.5;
++    private double derailedY = 0.5;
++    private double derailedZ = 0.5;
++    private double flyingX = dragAir;
++    private double flyingY = dragAir;
++    private double flyingZ = dragAir;
++    public double maxSpeed = 0.4D;
++    // CraftBukkit end
++
      public EntityMinecart(World worldIn)
      {
          super(worldIn);
-@@ -120,6 +134,7 @@
+@@ -120,6 +151,7 @@
      @Override
      public AxisAlignedBB getCollisionBox(Entity entityIn)
      {
@@ -29,7 +53,7 @@
          return entityIn.canBePushed() ? entityIn.getEntityBoundingBox() : null;
      }
  
-@@ -127,13 +142,14 @@
+@@ -127,13 +159,14 @@
      @Override
      public AxisAlignedBB getCollisionBoundingBox()
      {
@@ -45,7 +69,122 @@
      }
  
      public EntityMinecart(World worldIn, double x, double y, double z)
-@@ -342,7 +358,7 @@
+@@ -157,36 +190,57 @@
+     @Override
+     public boolean attackEntityFrom(DamageSource source, float amount)
+     {
+-        if (this.world.isRemote || this.isDead)
+-        {
+-            return true;
+-        }
+-        else if (this.isEntityInvulnerable(source))
+-        {
+-            return false;
++        if (!this.world.isRemote && !this.isDead)
++        {
++            if (this.isEntityInvulnerable(source))
++            {
++                return false;
++            }
++            else
++            {
++                Vehicle vehicle = (Vehicle) this.getBukkitEntity();
++                org.bukkit.entity.Entity passenger = (source.getTrueSource() == null) ? null : source.getTrueSource().getBukkitEntity();
++
++                VehicleDamageEvent event = new VehicleDamageEvent(vehicle, passenger, amount);
++                this.world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return true;
++                }
++
++                amount = (float) event.getDamage();
++                this.setRollingDirection(-this.getRollingDirection());
++                this.setRollingAmplitude(10);
++                this.markVelocityChanged();
++                this.setDamage(this.getDamage() + amount * 10.0F);
++                boolean flag = source.getTrueSource() instanceof EntityPlayer && ((EntityPlayer)source.getTrueSource()).capabilities.isCreativeMode;
++
++                if (flag || this.getDamage() > 40.0F)
++                {
++                    VehicleDestroyEvent destroyEvent = new VehicleDestroyEvent(vehicle, passenger);
++                    this.world.getServer().getPluginManager().callEvent(destroyEvent);
++
++                    if (destroyEvent.isCancelled()) {
++                        this.setDamage(40); // Maximize damage so this doesn't get triggered again right away
++                        return true;
++                    }
++                    this.removePassengers();
++
++                    if (flag && !this.hasCustomName())
++                    {
++                        this.setDead();
++                    }
++                    else
++                    {
++                        this.killMinecart(source);
++                    }
++                }
++
++                return true;
++            }
+         }
+         else
+         {
+-            this.setRollingDirection(-this.getRollingDirection());
+-            this.setRollingAmplitude(10);
+-            this.markVelocityChanged();
+-            this.setDamage(this.getDamage() + amount * 10.0F);
+-            boolean flag = source.getTrueSource() instanceof EntityPlayer && ((EntityPlayer)source.getTrueSource()).capabilities.isCreativeMode;
+-
+-            if (flag || this.getDamage() > 40.0F)
+-            {
+-                this.removePassengers();
+-
+-                if (flag && !this.hasCustomName())
+-                {
+-                    this.setDead();
+-                }
+-                else
+-                {
+-                    this.killMinecart(source);
+-                }
+-            }
+-
+             return true;
+         }
+     }
+@@ -232,6 +286,11 @@
+     @Override
+     public void onUpdate()
+     {
++        double prevX = this.posX;
++        double prevY = this.posY;
++        double prevZ = this.posZ;
++        float prevYaw = this.rotationYaw;
++        float prevPitch = this.rotationPitch;
+         if (this.getRollingAmplitude() > 0)
+         {
+             this.setRollingAmplitude(this.getRollingAmplitude() - 1);
+@@ -246,7 +305,8 @@
+         {
+             this.outOfWorld();
+         }
+-
++        // CraftBukkit - handled in postTick
++        /*
+         if (!this.world.isRemote && this.world instanceof WorldServer)
+         {
+             this.world.profiler.startSection("portal");
+@@ -298,6 +358,7 @@
+ 
+             this.world.profiler.endSection();
+         }
++        */
+ 
+         if (this.world.isRemote)
+         {
+@@ -342,7 +403,7 @@
              BlockPos blockpos = new BlockPos(k, l, i1);
              IBlockState iblockstate = this.world.getBlockState(blockpos);
  
@@ -54,7 +193,7 @@
              {
                  this.moveAlongTrack(blockpos, iblockstate);
  
-@@ -381,10 +397,14 @@
+@@ -381,10 +442,24 @@
  
              this.setRotation(this.rotationYaw, this.rotationPitch);
  
@@ -63,7 +202,17 @@
 +            if (getCollisionHandler() != null) box = getCollisionHandler().getMinecartCollisionBox(this);
 +            else                               box = this.getEntityBoundingBox().grow(0.2F, 0.0, 0.2F);
 +
-+            if (canBeRidden() && this.motionX * this.motionX + this.motionZ * this.motionZ > 0.01)
++            org.bukkit.World bworld = this.world.getWorld();
++            Location from = new Location(bworld, prevX, prevY, prevZ, prevYaw, prevPitch);
++            Location to = new Location(bworld, this.posX, this.posY, this.posZ, this.rotationYaw, this.rotationPitch);
++            Vehicle vehicle = (Vehicle) this.getBukkitEntity();
++
++            this.world.getServer().getPluginManager().callEvent(new org.bukkit.event.vehicle.VehicleUpdateEvent(vehicle));
++
++            if (!from.equals(to)) {
++                this.world.getServer().getPluginManager().callEvent(new org.bukkit.event.vehicle.VehicleMoveEvent(vehicle, from, to));
++            }
++            if (canBeRidden() && this.motionX * this.motionX + this.motionZ * this.motionZ > 0.01D)
              {
                  List<Entity> list = this.world
 -                                    .getEntitiesInAABBexcluding(this, this.getEntityBoundingBox().grow(0.2F, 0.0, 0.2F), EntitySelectors.getTeamCollisionPredicate(this));
@@ -71,7 +220,30 @@
  
                  if (!list.isEmpty())
                  {
-@@ -409,7 +429,7 @@
+@@ -398,10 +473,22 @@
+                                 && !this.isBeingRidden()
+                                 && !entity1.isRiding())
+                         {
++                            VehicleEntityCollisionEvent collisionEvent = new VehicleEntityCollisionEvent(vehicle, entity1.getBukkitEntity());
++                            this.world.getServer().getPluginManager().callEvent(collisionEvent);
++
++                            if (collisionEvent.isCancelled()) {
++                                continue;
++                            }
+                             entity1.startRiding(this);
+                         }
+                         else
+                         {
++                            VehicleEntityCollisionEvent collisionEvent = new VehicleEntityCollisionEvent(vehicle, entity1.getBukkitEntity());
++                            this.world.getServer().getPluginManager().callEvent(collisionEvent);
++
++                            if (collisionEvent.isCancelled()) {
++                                continue;
++                            }
+                             entity1.applyEntityCollision(this);
+                         }
+                     }
+@@ -409,22 +496,30 @@
              }
              else
              {
@@ -80,7 +252,15 @@
                  {
                      if (!this.isPassenger(entity) && entity.canBePushed() && entity instanceof EntityMinecart)
                      {
-@@ -419,6 +439,7 @@
++                        VehicleEntityCollisionEvent collisionEvent = new VehicleEntityCollisionEvent(vehicle, entity.getBukkitEntity());
++                        this.world.getServer().getPluginManager().callEvent(collisionEvent);
++
++                        if (collisionEvent.isCancelled()) {
++                            continue;
++                        }
+                         entity.applyEntityCollision(this);
+                     }
+                 }
              }
  
              this.handleWaterMovement();
@@ -88,7 +268,15 @@
          }
      }
  
-@@ -433,10 +454,21 @@
+     protected double getMaximumSpeed()
+     {
+-        return 0.4;
++        // return 0.4D;
++        return this.maxSpeed;
+     }
+ 
+     public void onActivatorRailPass(int x, int y, int z, boolean receivingPower)
+@@ -433,24 +528,45 @@
  
      protected void moveDerailedMinecart()
      {
@@ -110,9 +298,17 @@
 +
          if (this.onGround)
          {
-             this.motionX *= 0.5;
-@@ -444,13 +476,13 @@
-             this.motionZ *= 0.5;
+-            this.motionX *= 0.5;
+-            this.motionY *= 0.5;
+-            this.motionZ *= 0.5;
++            // CraftBukkit start - replace magic numbers with our variables
++            // this.motionX *= 0.5D;
++            // this.motionY *= 0.5D;
++            // this.motionZ *= 0.5D;
++            this.motionX *= this.derailedX;
++            this.motionY *= this.derailedY;
++            this.motionZ *= this.derailedZ;
++            // CraftBukkit end
          }
  
 -        this.move(MoverType.SELF, this.motionX, this.motionY, this.motionZ);
@@ -123,13 +319,18 @@
 -            this.motionX *= 0.95F;
 -            this.motionY *= 0.95F;
 -            this.motionZ *= 0.95F;
-+            this.motionX *= getDragAir();
-+            this.motionY *= getDragAir();
-+            this.motionZ *= getDragAir();
++            // CraftBukkit start - replace magic numbers with our variables
++            // this.motionX *= getDragAir();
++            // this.motionY *= getDragAir();
++            // this.motionZ *= getDragAir();
++            this.motionX *= this.flyingX;
++            this.motionY *= this.flyingY;
++            this.motionZ *= this.flyingZ;
++            // CraftBukkit end
          }
      }
  
-@@ -470,25 +502,25 @@
+@@ -470,25 +586,25 @@
              flag1 = !flag;
          }
  
@@ -161,7 +362,7 @@
                  this.posY++;
          }
  
-@@ -534,7 +566,7 @@
+@@ -534,7 +650,7 @@
              }
          }
  
@@ -170,7 +371,7 @@
          {
              double d17 = Math.sqrt(this.motionX * this.motionX + this.motionZ * this.motionZ);
  
-@@ -580,19 +612,7 @@
+@@ -580,19 +696,7 @@
          this.posX = d18 + d1 * d10;
          this.posZ = d19 + d2 * d10;
          this.setPosition(this.posX, this.posY, this.posZ);
@@ -191,7 +392,7 @@
  
          if (aint[0][1] != 0
                  && MathHelper.floor(this.posX) - pos.getX() == aint[0][0]
-@@ -634,7 +654,13 @@
+@@ -634,7 +738,13 @@
              this.motionZ = d5 * (i - pos.getZ());
          }
  
@@ -206,7 +407,16 @@
          {
              double d15 = Math.sqrt(this.motionX * this.motionX + this.motionZ * this.motionZ);
  
-@@ -713,9 +739,7 @@
+@@ -671,7 +781,7 @@
+ 
+     protected void applyDrag()
+     {
+-        if (this.isBeingRidden())
++        if (this.isBeingRidden() || !this.slowWhenEmpty)
+         {
+             this.motionX *= 0.997F;
+             this.motionY *= 0.0;
+@@ -713,9 +823,7 @@
  
          if (BlockRailBase.isRailBlock(iblockstate))
          {
@@ -217,7 +427,7 @@
              y = j;
  
              if (blockrailbase$enumraildirection.isAscending())
-@@ -765,9 +789,7 @@
+@@ -765,9 +873,7 @@
  
          if (BlockRailBase.isRailBlock(iblockstate))
          {
@@ -228,7 +438,7 @@
              int[][] aint = MATRIX[blockrailbase$enumraildirection.getMetadata()];
              double d0 = i + 0.5 + aint[0][0] * 0.5;
              double d1 = j + 0.0625 + aint[0][1] * 0.5;
-@@ -868,6 +890,12 @@
+@@ -868,12 +974,24 @@
      @Override
      public void applyEntityCollision(Entity entityIn)
      {
@@ -241,7 +451,19 @@
          if (!this.world.isRemote)
          {
              if (!entityIn.noClip && !this.noClip)
-@@ -920,7 +948,7 @@
+             {
+                 if (!this.isPassenger(entityIn))
+                 {
++                    VehicleEntityCollisionEvent collisionEvent = new VehicleEntityCollisionEvent((Vehicle) this.getBukkitEntity(), entityIn.getBukkitEntity());
++                    this.world.getServer().getPluginManager().callEvent(collisionEvent);
++
++                    if (collisionEvent.isCancelled()) {
++                        return;
++                    }
+                     double d0 = entityIn.posX - this.posX;
+                     double d1 = entityIn.posZ - this.posZ;
+                     double d2 = d0 * d0 + d1 * d1;
+@@ -920,7 +1038,7 @@
                              double d7 = entityIn.motionX + this.motionX;
                              double d8 = entityIn.motionZ + this.motionZ;
  
@@ -250,7 +472,7 @@
                              {
                                  this.motionX *= 0.2F;
                                  this.motionZ *= 0.2F;
-@@ -928,8 +956,7 @@
+@@ -928,8 +1046,7 @@
                                  entityIn.motionX *= 0.95F;
                                  entityIn.motionZ *= 0.95F;
                              }
@@ -260,13 +482,11 @@
                              {
                                  entityIn.motionX *= 0.2F;
                                  entityIn.motionZ *= 0.2F;
-@@ -1062,8 +1089,238 @@
-     {
+@@ -1063,7 +1180,240 @@
          this.getDataManager().set(SHOW_BLOCK, showBlock);
      }
--
+ 
 -    public enum Type
-+    
 +    @Override
 +    public boolean processInitialInteract(EntityPlayer player, net.minecraft.util.EnumHand hand)
 +    {
@@ -480,6 +700,9 @@
 +    public void setDragAir(double value)
 +    {
 +        dragAir = value;
++        flyingX = dragAir;
++        flyingY = dragAir;
++        flyingZ = dragAir;
 +    }
 +
 +    public double getSlopeAdjustment()
@@ -501,3 +724,30 @@
      {
          RIDEABLE(0, "MinecartRideable"),
          CHEST(1, "MinecartChest"),
+@@ -1108,4 +1458,26 @@
+             }
+         }
+     }
++
++    // CraftBukkit start - Methods for getting and setting flying and derailed velocity modifiers
++    public Vector getFlyingVelocityMod() {
++        return new Vector(flyingX, flyingY, flyingZ);
++    }
++
++    public void setFlyingVelocityMod(Vector flying) {
++        flyingX = flying.getX();
++        flyingY = flying.getY();
++        flyingZ = flying.getZ();
++    }
++
++    public Vector getDerailedVelocityMod() {
++        return new Vector(derailedX, derailedY, derailedZ);
++    }
++
++    public void setDerailedVelocityMod(Vector derailed) {
++        derailedX = derailed.getX();
++        derailedY = derailed.getY();
++        derailedZ = derailed.getZ();
++    }
++    // CraftBukkit end
+ }

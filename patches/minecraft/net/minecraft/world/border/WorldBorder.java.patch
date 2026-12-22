@@ -1,12 +1,59 @@
 --- before/net/minecraft/world/border/WorldBorder.java
 +++ after/net/minecraft/world/border/WorldBorder.java
-@@ -285,4 +285,9 @@
+@@ -6,6 +6,7 @@
+ import net.minecraft.util.math.AxisAlignedBB;
+ import net.minecraft.util.math.BlockPos;
+ import net.minecraft.util.math.ChunkPos;
++import net.minecraft.world.WorldServer;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
+ 
+@@ -18,11 +19,24 @@
+     private double endDiameter = this.startDiameter;
+     private long endTime;
+     private long startTime;
+-    private int worldSize = 29999984;
+-    private double damageAmount = 0.2;
+-    private double damageBuffer = 5.0;
+-    private int warningTime = 15;
+-    private int warningDistance = 5;
++    private int worldSize;
++    private double damageAmount;
++    private double damageBuffer;
++    private int warningTime;
++    private int warningDistance;
++
++    // TODO: Check if it's initialized properly
++    public WorldServer world;
++
++    public WorldBorder()
++    {
++        this.endDiameter = this.startDiameter;
++        this.worldSize = 29999984;
++        this.damageAmount = 0.2D;
++        this.damageBuffer = 5.0D;
++        this.warningTime = 15;
++        this.warningDistance = 5;
++    }
+ 
+     public boolean contains(BlockPos pos)
+     {
+@@ -205,6 +219,7 @@
+ 
+     public void addListener(IBorderListener listener)
+     {
++        if (listeners.contains(listener)) return;
+         this.listeners.add(listener);
+     }
+ 
+@@ -284,5 +299,10 @@
+         {
              iborderlistener.onWarningDistanceChanged(this, warningDistance);
          }
-     }
++    }
 +
 +    public void removeListener(IBorderListener listener)
 +    {
 +        this.listeners.remove(listener);
-+    }
+     }
  }

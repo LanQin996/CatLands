@@ -90,8 +90,20 @@ public class ForgeTestRunner extends Runner
     @Override
     public void run(RunNotifier notifier)
     {
-        System.setProperty("forge.disableVanillaGameData", "false");
-        inner.run(notifier);
+        // Classloader isolation does not cover System properties changed by registry tests.
+        var saved = new java.util.HashMap<String, String>();
+        for (String key : List.of("forge.disableVanillaGameData", "fml.queryResult", "fml.doNotBackup")) {
+            saved.put(key, System.getProperty(key));
+        }
+        try {
+            System.setProperty("forge.disableVanillaGameData", "false");
+            inner.run(notifier);
+        } finally {
+            saved.forEach((key, value) -> {
+                if (value == null) System.clearProperty(key);
+                else System.setProperty(key, value);
+            });
+        }
     }
 
     /**
@@ -111,6 +123,7 @@ public class ForgeTestRunner extends Runner
             this.quarantinedClassNames = Sets.newHashSet();
             Collections.addAll(this.quarantinedClassNames, quarantinedClassNames);
             Collections.addAll(this.quarantinedClassNames, "net.minecraft", "net.minecraftforge");
+            this.quarantinedClassNames.addAll(net.minecraftforge.fml.common.launcher.FMLTweaker.HYBRID_PACKAGES);
         }
 
 

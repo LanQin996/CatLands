@@ -16,7 +16,22 @@
  
          if (this.exitPortalLocation != null)
          {
-@@ -604,5 +606,15 @@
+@@ -552,6 +554,14 @@
+                     return;
+                 }
+ 
++                // CatServer start
++                if (catserver.server.CatServer.getConfig().fixLessCrystalRespawnDragon) {
++                    for (EntityEnderCrystal entityEnderCrystal : list) {
++                        if (list1.contains(entityEnderCrystal)) return;
++                    }
++                }
++                // CatServer end
++
+                 list1.addAll(list);
+             }
+ 
+@@ -604,5 +614,15 @@
                  entityendercrystal.setBeamTarget(null);
              }
          }

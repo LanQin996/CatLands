@@ -1,5 +1,14 @@
 --- before/net/minecraft/entity/passive/EntityLlama.java
 +++ after/net/minecraft/entity/passive/EntityLlama.java
+@@ -65,7 +65,7 @@
+         this.setSize(0.9F, 1.87F);
+     }
+ 
+-    private void setStrength(int strengthIn)
++    public void setStrength(int strengthIn)
+     {
+         this.dataManager.set(DATA_STRENGTH_ID, Math.max(1, Math.min(5, strengthIn)));
+     }
 @@ -486,6 +486,9 @@
      @Override
      public void fall(float distance, float damageMultiplier)

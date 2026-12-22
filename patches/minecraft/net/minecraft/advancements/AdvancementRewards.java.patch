@@ -1,6 +1,14 @@
 --- before/net/minecraft/advancements/AdvancementRewards.java
 +++ after/net/minecraft/advancements/AdvancementRewards.java
-@@ -50,7 +50,7 @@
+@@ -11,6 +11,7 @@
+ import java.util.Arrays;
+ import net.minecraft.command.CommandResultStats;
+ import net.minecraft.command.FunctionObject;
++import net.minecraft.command.ICommandListener;
+ import net.minecraft.command.ICommandSender;
+ import net.minecraft.entity.Entity;
+ import net.minecraft.entity.item.EntityItem;
+@@ -50,7 +51,7 @@
      public void apply(final EntityPlayerMP player)
      {
          player.addExperience(this.experience);
@@ -9,3 +17,125 @@
          boolean flag = false;
  
          for (ResourceLocation resourcelocation : this.loot)
+@@ -103,64 +104,64 @@
+ 
+         if (functionobject != null)
+         {
+-            ICommandSender icommandsender = new ICommandSender()
+-            {
+-                @Override
+-                public String getName()
+-                {
+-                    return player.getName();
+-                }
+-                @Override
+-                public ITextComponent getDisplayName()
+-                {
+-                    return player.getDisplayName();
+-                }
+-                @Override
+-                public void sendMessage(ITextComponent component)
+-                {
+-                }
+-                @Override
+-                public boolean canUseCommand(int permLevel, String commandName)
+-                {
+-                    return permLevel <= 2;
+-                }
+-                @Override
+-                public BlockPos getPosition()
+-                {
+-                    return player.getPosition();
+-                }
+-                @Override
+-                public Vec3d getPositionVector()
+-                {
+-                    return player.getPositionVector();
+-                }
+-                @Override
+-                public World getEntityWorld()
+-                {
+-                    return player.world;
+-                }
+-                @Override
+-                public Entity getCommandSenderEntity()
+-                {
+-                    return player;
+-                }
+-                @Override
+-                public boolean sendCommandFeedback()
+-                {
+-                    return minecraftserver.worlds[0].getGameRules().getBoolean("commandBlockOutput");
+-                }
+-                @Override
+-                public void setCommandStat(CommandResultStats.Type type, int amount)
+-                {
+-                    player.setCommandStat(type, amount);
+-                }
+-                @Override
+-                public MinecraftServer getServer()
+-                {
+-                    return player.getServer();
+-                }
+-            };
++            ICommandSender icommandsender = new AdvancementCommandListener(player, minecraftserver);
++
+             minecraftserver.getFunctionManager().execute(functionobject, icommandsender);
++        }
++
++    }
++
++    public static class AdvancementCommandListener implements ICommandSender {
++
++        private final EntityPlayerMP player;
++        private final MinecraftServer minecraftserver;
++
++        public AdvancementCommandListener(EntityPlayerMP entityplayer, MinecraftServer minecraftserver) {
++            this.player = entityplayer;
++            this.minecraftserver = minecraftserver;
++        }
++
++        public String getName() {
++            return player.getName();
++        }
++
++        public ITextComponent getDisplayName() {
++            return player.getDisplayName();
++        }
++
++        public void sendMessage(ITextComponent component) {
++        }
++
++        public boolean canUseCommand(int permLevel, String commandName) {
++            return permLevel <= 2;
++        }
++
++        public BlockPos getPosition() {
++            return player.getPosition();
++        }
++
++        public Vec3d getPositionVector() {
++            return player.getPositionVector();
++        }
++
++        public World getEntityWorld() {
++            return player.world;
++        }
++
++        public Entity getCommandSenderEntity() {
++            return player;
++        }
++
++        public boolean sendCommandFeedback() {
++            return minecraftserver.worlds[0].getGameRules().getBoolean("commandBlockOutput");
++        }
++
++        public void setCommandStat(CommandResultStats.Type type, int amount) {
++            player.setCommandStat(type, amount);
++        }
++
++        public MinecraftServer getServer() {
++            return player.getServer();
+         }
+     }
+ 

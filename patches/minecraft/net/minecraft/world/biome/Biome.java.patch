@@ -1,15 +1,17 @@
 --- before/net/minecraft/world/biome/Biome.java
 +++ after/net/minecraft/world/biome/Biome.java
-@@ -50,7 +50,7 @@
+@@ -49,8 +49,9 @@
+ import net.minecraftforge.fml.relauncher.SideOnly;
  import org.apache.logging.log4j.LogManager;
  import org.apache.logging.log4j.Logger;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
  
 -public abstract class Biome
 +public abstract class Biome extends net.minecraftforge.registries.IForgeRegistryEntry.Impl<Biome>
  {
      private static final Logger LOGGER = LogManager.getLogger();
      protected static final IBlockState STONE = Blocks.STONE.getDefaultState();
-@@ -68,7 +68,7 @@
+@@ -68,7 +69,7 @@
      protected static final WorldGenTrees TREE_FEATURE = new WorldGenTrees(false);
      protected static final WorldGenBigTree BIG_TREE_FEATURE = new WorldGenBigTree(false);
      protected static final WorldGenSwamp SWAMP_FEATURE = new WorldGenSwamp();
@@ -18,7 +20,7 @@
      private final String biomeName;
      private final float baseHeight;
      private final float heightVariation;
-@@ -86,6 +86,8 @@
+@@ -86,6 +87,8 @@
      protected List<Biome.SpawnListEntry> spawnableCreatureList = Lists.newArrayList();
      protected List<Biome.SpawnListEntry> spawnableWaterCreatureList = Lists.newArrayList();
      protected List<Biome.SpawnListEntry> spawnableCaveCreatureList = Lists.newArrayList();
@@ -27,7 +29,7 @@
  
      public static int getIdForBiome(Biome biome)
      {
-@@ -130,11 +132,12 @@
+@@ -130,11 +133,12 @@
          this.spawnableMonsterList.add(new Biome.SpawnListEntry(EntityWitch.class, 5, 1, 1));
          this.spawnableWaterCreatureList.add(new Biome.SpawnListEntry(EntitySquid.class, 10, 4, 4));
          this.spawnableCaveCreatureList.add(new Biome.SpawnListEntry(EntityBat.class, 10, 8, 8));
@@ -41,7 +43,7 @@
      }
  
      public boolean isMutation()
-@@ -178,7 +181,9 @@
+@@ -178,7 +182,9 @@
              case AMBIENT:
                  return this.spawnableCaveCreatureList;
              default:
@@ -52,7 +54,7 @@
          }
      }
  
-@@ -225,7 +230,7 @@
+@@ -225,7 +231,7 @@
      {
          double d0 = MathHelper.clamp(this.getTemperature(pos), 0.0F, 1.0F);
          double d1 = MathHelper.clamp(this.getRainfall(), 0.0F, 1.0F);
@@ -61,7 +63,7 @@
      }
  
      @SideOnly(Side.CLIENT)
-@@ -233,7 +238,7 @@
+@@ -233,7 +239,7 @@
      {
          double d0 = MathHelper.clamp(this.getTemperature(pos), 0.0F, 1.0F);
          double d1 = MathHelper.clamp(this.getRainfall(), 0.0F, 1.0F);
@@ -70,7 +72,7 @@
      }
  
      public void genTerrainBlocks(World worldIn, Random rand, ChunkPrimer chunkPrimerIn, int x, int z, double noiseVal)
-@@ -389,7 +394,7 @@
+@@ -389,7 +395,7 @@
      @SideOnly(Side.CLIENT)
      public final int getWaterColor()
      {
@@ -79,7 +81,7 @@
      }
  
      public final boolean isSnowyBiome()
-@@ -397,6 +402,84 @@
+@@ -397,6 +403,85 @@
          return this.enableSnow;
      }
  
@@ -156,7 +158,8 @@
 +            return;
 +        }
 +
-+        world.setBlockState(pos, flower.state, 3);
++//        world.setBlockState(pos, flower.state, 3);
++        CraftEventFactory.handleBlockGrowEvent(world, pos.getX(), pos.getY(), pos.getZ(), flower.state.getBlock(), flower.state.getBlock().getMetaFromState(flower.state));
 +    }
 +
 +    /* ========================================= FORGE END ======================================*/
@@ -164,7 +167,7 @@
      public static void registerBiomes()
      {
          registerBiome(0, "ocean", new BiomeOcean(new Biome.BiomeProperties("Ocean").setBaseHeight(-1.0F).setHeightVariation(0.1F)));
-@@ -972,6 +1055,13 @@
+@@ -972,6 +1057,13 @@
              public String toString()
              {
                  return this.entityClass.getSimpleName() + "*(" + this.minGroupCount + "-" + this.maxGroupCount + "):" + this.itemWeight;

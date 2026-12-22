@@ -1,15 +1,80 @@
 --- before/net/minecraft/entity/passive/EntityVillager.java
 +++ after/net/minecraft/entity/passive/EntityVillager.java
-@@ -109,7 +109,7 @@
+@@ -92,6 +92,12 @@
+ import net.minecraftforge.fml.relauncher.SideOnly;
+ import org.apache.logging.log4j.LogManager;
+ import org.apache.logging.log4j.Logger;
++import org.bukkit.Bukkit;
++import org.bukkit.craftbukkit.v1_12_R1.entity.CraftVillager;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftMerchantRecipe;
++import org.bukkit.entity.Villager;
++import org.bukkit.event.entity.VillagerAcquireTradeEvent;
++import org.bukkit.event.entity.VillagerReplenishTradeEvent;
+ 
+ public class EntityVillager extends EntityAgeable implements INpc, IMerchant
+ {
+@@ -104,17 +110,17 @@
+     @Nullable
+     private EntityPlayer buyingPlayer;
+     @Nullable
+-    private MerchantRecipeList buyingList;
++    public MerchantRecipeList buyingList;
+     private int timeUntilReset;
      private boolean needsInitilization;
      private boolean isWillingToMate;
-     private int wealth;
+-    private int wealth;
 -    private String lastBuyingPlayer;
+-    private int careerId;
++    public int wealth;
 +    private java.util.UUID lastBuyingPlayer;
-     private int careerId;
++    public int careerId;
      private int careerLevel;
      private boolean isLookingForHome;
-@@ -487,7 +487,8 @@
+     private boolean areAdditionalTasksSet;
+-    private final InventoryBasic villagerInventory = new InventoryBasic("Items", false, 8);
++    public final InventoryBasic villagerInventory = new InventoryBasic("Items", false, 8);
+     private static final EntityVillager.ITradeList[][][][] DEFAULT_TRADE_LIST_MAP = new EntityVillager.ITradeList[][][][]
+     {
+         {
+@@ -413,7 +419,22 @@
+         this.getEntityAttribute(SharedMonsterAttributes.MOVEMENT_SPEED).setBaseValue(0.5);
+     }
+ 
++    // Spigot Start
+     @Override
++    public void inactiveTick() {
++        // SPIGOT-3874
++        if (world.spigotConfig.tickInactiveVillagers) {
++            // SPIGOT-3894
++            net.minecraft.world.chunk.Chunk startingChunk = this.world.getChunkIfLoaded(MathHelper.floor(this.posX) >> 4, MathHelper.floor(this.posZ) >> 4);
++            if (!(startingChunk != null && startingChunk.areNeighborsLoaded(1))) {
++                return;
++            }
++            this.updateAITasks(); // SPIGOT-3846
++        }
++        super.inactiveTick();
++    }
++    // Spigot End
++
+     protected void updateAITasks()
+     {
+         if (--this.randomTickDivider <= 0)
+@@ -452,7 +473,13 @@
+                     {
+                         if (merchantrecipe.isRecipeDisabled())
+                         {
+-                            merchantrecipe.increaseMaxTradeUses(this.rand.nextInt(6) + this.rand.nextInt(6) + 2);
++                            // merchantrecipe.increaseMaxTradeUses(this.rand.nextInt(6) + this.rand.nextInt(6) + 2);
++                            int bonus = this.rand.nextInt(6) + this.rand.nextInt(6) + 2;
++                            VillagerReplenishTradeEvent event = new VillagerReplenishTradeEvent((Villager) this.getBukkitEntity(), merchantrecipe.asBukkit(), bonus);
++                            Bukkit.getPluginManager().callEvent(event);
++                            if (!event.isCancelled()) {
++                                merchantrecipe.increaseMaxTradeUses(event.getBonus());
++                            }
+                         }
+                     }
+ 
+@@ -487,7 +514,8 @@
          else if (!this.holdingSpawnEggOfClass(itemstack, (Class <? extends Entity >)this.getClass())
                   && this.isEntityAlive()
                   && !this.isTrading()
@@ -19,7 +84,7 @@
          {
              if (this.buyingList == null)
              {
-@@ -566,6 +567,7 @@
+@@ -566,6 +594,7 @@
      {
          super.writeEntityToNBT(compound);
          compound.setInteger("Profession", this.getProfession());
@@ -27,7 +92,7 @@
          compound.setInteger("Riches", this.wealth);
          compound.setInteger("Career", this.careerId);
          compound.setInteger("CareerLevel", this.careerLevel);
-@@ -596,6 +598,14 @@
+@@ -596,6 +625,14 @@
      {
          super.readEntityFromNBT(compound);
          this.setProfession(compound.getInteger("Profession"));
@@ -42,7 +107,16 @@
          this.wealth = compound.getInteger("Riches");
          this.careerId = compound.getInteger("Career");
          this.careerLevel = compound.getInteger("CareerLevel");
-@@ -656,12 +666,42 @@
+@@ -624,7 +661,7 @@
+     }
+ 
+     @Override
+-    protected boolean canDespawn()
++    public boolean canDespawn()
+     {
+         return false;
+     }
+@@ -656,12 +693,42 @@
  
      public void setProfession(int professionId)
      {
@@ -87,7 +161,7 @@
      }
  
      public boolean isMating()
-@@ -702,7 +742,7 @@
+@@ -702,7 +769,7 @@
                      i = -3;
                  }
  
@@ -96,7 +170,7 @@
  
                  if (this.isEntityAlive())
                  {
-@@ -723,7 +763,7 @@
+@@ -723,7 +790,7 @@
              {
                  if (entity instanceof EntityPlayer)
                  {
@@ -105,7 +179,7 @@
                  }
                  else if (entity instanceof IMob)
                  {
-@@ -820,7 +860,7 @@
+@@ -820,7 +887,7 @@
  
              if (this.buyingPlayer != null)
              {
@@ -114,7 +188,7 @@
              }
              else
              {
-@@ -865,20 +905,18 @@
+@@ -865,20 +932,18 @@
              this.populateBuyingList();
          }
  
@@ -122,7 +196,8 @@
 +        return net.minecraftforge.event.ForgeEventFactory.listTradeOffers(this, player, buyingList);
      }
  
-     private void populateBuyingList()
+-    private void populateBuyingList()
++    public void populateBuyingList()
      {
 -        EntityVillager.ITradeList[][][] aentityvillager$itradelist = DEFAULT_TRADE_LIST_MAP[this.getProfession()];
 -
@@ -137,7 +212,7 @@
              this.careerLevel = 1;
          }
  
-@@ -889,19 +927,13 @@
+@@ -889,19 +954,26 @@
  
          int i = this.careerId - 1;
          int j = this.careerLevel - 1;
@@ -156,12 +231,24 @@
 -                for (EntityVillager.ITradeList entityvillager$itradelist : aentityvillager$itradelist2)
 -                {
 -                    entityvillager$itradelist.addMerchantRecipe(this, this.buyingList, this.rand);
--                }
-+                entityvillager$itradelist.addMerchantRecipe(this, this.buyingList, this.rand);
++                // CraftBukkit start
++                // this is a hack. this must be done because otherwise, if
++                // mojang adds a new type of villager merchant option, it will need to
++                // have event handling added manually. this is better than having to do that.
++                MerchantRecipeList list = new MerchantRecipeList();
++                entityvillager$itradelist.addMerchantRecipe(this, list /*this.buyingList*/, this.rand);
++                for (MerchantRecipe recipe : list) {
++                    VillagerAcquireTradeEvent event = new VillagerAcquireTradeEvent((Villager) getBukkitEntity(), recipe.asBukkit());
++                    Bukkit.getPluginManager().callEvent(event);
++                    if (!event.isCancelled()) {
++                        this.buyingList.add(CraftMerchantRecipe.fromBukkit(event.getRecipe()).toMinecraft());
++                    }
+                 }
++                // CraftBukkit end
              }
          }
      }
-@@ -1015,7 +1047,7 @@
+@@ -1015,7 +1087,7 @@
                      s1 = "nitwit";
              }
  
@@ -170,7 +257,7 @@
              {
                  ITextComponent itextcomponent = new TextComponentTranslation("entity.Villager." + s1);
                  itextcomponent.getStyle().setHoverEvent(this.getHoverEvent());
-@@ -1028,10 +1060,6 @@
+@@ -1028,10 +1100,6 @@
  
                  return itextcomponent;
              }
@@ -181,7 +268,7 @@
          }
      }
  
-@@ -1097,7 +1125,7 @@
+@@ -1097,7 +1165,7 @@
  
          if (p_190672_3_)
          {
@@ -190,7 +277,7 @@
          }
  
          this.setAdditionalAItasks();
-@@ -1194,7 +1222,15 @@
+@@ -1194,7 +1262,15 @@
      public boolean wantsMoreFood()
      {
          boolean flag = this.getProfession() == 0;
@@ -207,7 +294,7 @@
      }
  
      private boolean hasEnoughItems(int multiplier)
-@@ -1381,6 +1417,9 @@
+@@ -1381,6 +1457,9 @@
                  recipeList.add(new MerchantRecipe(itemstack, itemstack1));
              }
          }

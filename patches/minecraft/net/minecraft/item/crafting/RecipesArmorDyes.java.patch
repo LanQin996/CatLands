@@ -1,6 +1,6 @@
 --- before/net/minecraft/item/crafting/RecipesArmorDyes.java
 +++ after/net/minecraft/item/crafting/RecipesArmorDyes.java
-@@ -9,10 +9,8 @@
+@@ -9,12 +9,15 @@
  import net.minecraft.item.ItemStack;
  import net.minecraft.util.NonNullList;
  import net.minecraft.world.World;
@@ -8,11 +8,19 @@
 -import net.minecraftforge.fml.relauncher.SideOnly;
  
 -public class RecipesArmorDyes implements IRecipe
-+public class RecipesArmorDyes extends net.minecraftforge.registries.IForgeRegistryEntry.Impl<IRecipe> implements IRecipe
++public class RecipesArmorDyes extends ShapelessRecipes implements IRecipe
  {
-     @Override
+-    @Override
++    // CraftBukkit start - Delegate to new parent class with bogus info
++    public RecipesArmorDyes() {
++        super("", new ItemStack(Items.LEATHER_HELMET, 0, 0), NonNullList.from(Ingredient.EMPTY, Ingredient.fromItem(Items.DYE)));
++    }
++    // CraftBukkit end
++
      public boolean matches(InventoryCrafting inv, World worldIn)
-@@ -39,7 +37,7 @@
+     {
+         ItemStack itemstack = ItemStack.EMPTY;
+@@ -39,7 +42,7 @@
                  }
                  else
                  {
@@ -21,7 +29,7 @@
                      {
                          return false;
                      }
-@@ -94,12 +92,12 @@
+@@ -94,12 +97,12 @@
                  }
                  else
                  {
@@ -36,7 +44,7 @@
                      int l1 = (int)(afloat[0] * 255.0F);
                      int i2 = (int)(afloat[1] * 255.0F);
                      int j2 = (int)(afloat[2] * 255.0F);
-@@ -126,8 +124,7 @@
+@@ -126,8 +129,7 @@
              i1 = (int)(i1 * f3 / f4);
              j1 = (int)(j1 * f3 / f4);
              k1 = (int)(k1 * f3 / f4);
@@ -46,7 +54,7 @@
              k2 = (k2 << 8) + k1;
              itemarmor.setColor(itemstack, k2);
              return itemstack;
-@@ -148,11 +145,7 @@
+@@ -148,11 +150,7 @@
          for (int i = 0; i < nonnulllist.size(); i++)
          {
              ItemStack itemstack = inv.getStackInSlot(i);
@@ -59,7 +67,7 @@
          }
  
          return nonnulllist;
-@@ -164,7 +157,6 @@
+@@ -164,7 +162,6 @@
          return true;
      }
  

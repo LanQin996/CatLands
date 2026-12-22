@@ -1,41 +1,141 @@
 --- before/net/minecraft/entity/item/EntityEnderPearl.java
 +++ after/net/minecraft/entity/item/EntityEnderPearl.java
-@@ -110,6 +110,9 @@
-                         && entityplayermp.world == this.world
-                         && !entityplayermp.isPlayerSleeping())
-                 {
-+                    net.minecraftforge.event.entity.living.EnderTeleportEvent event = new net.minecraftforge.event.entity.living.EnderTeleportEvent(entityplayermp, this.posX, this.posY, this.posZ, 5.0F);
-+                    if (!net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(event))
-+                    { // Don't indent to lower patch size
-                     if (this.rand.nextFloat() < 0.05F && this.world.getGameRules().getBoolean("doMobSpawning"))
-                     {
-                         EntityEndermite entityendermite = new EntityEndermite(this.world);
-@@ -129,9 +132,10 @@
-                         entitylivingbase.dismountRidingEntity();
-                     }
+@@ -8,6 +8,7 @@
+ import net.minecraft.entity.player.EntityPlayer;
+ import net.minecraft.entity.player.EntityPlayerMP;
+ import net.minecraft.entity.projectile.EntityThrowable;
++import net.minecraft.server.management.PlayerList;
+ import net.minecraft.tileentity.TileEntity;
+ import net.minecraft.tileentity.TileEntityEndGateway;
+ import net.minecraft.util.DamageSource;
+@@ -16,8 +17,16 @@
+ import net.minecraft.util.math.BlockPos;
+ import net.minecraft.util.math.RayTraceResult;
+ import net.minecraft.world.World;
++import net.minecraft.world.WorldServer;
++import net.minecraftforge.event.entity.living.EnderTeleportEvent;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.Bukkit;
++import org.bukkit.Location;
++import org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
++import org.bukkit.event.entity.CreatureSpawnEvent;
++import org.bukkit.event.player.PlayerTeleportEvent;
  
--                    entitylivingbase.setPositionAndUpdate(this.posX, this.posY, this.posZ);
-+                    entitylivingbase.setPositionAndUpdate(event.getTargetX(), event.getTargetY(), event.getTargetZ());
+ public class EntityEnderPearl extends EntityThrowable
+ {
+@@ -102,45 +111,56 @@
+ 
+         if (!this.world.isRemote)
+         {
+-            if (entitylivingbase instanceof EntityPlayerMP)
+-            {
+-                EntityPlayerMP entityplayermp = (EntityPlayerMP)entitylivingbase;
+-
+-                if (entityplayermp.connection.getNetworkManager().isChannelOpen()
+-                        && entityplayermp.world == this.world
+-                        && !entityplayermp.isPlayerSleeping())
+-                {
+-                    if (this.rand.nextFloat() < 0.05F && this.world.getGameRules().getBoolean("doMobSpawning"))
+-                    {
+-                        EntityEndermite entityendermite = new EntityEndermite(this.world);
+-                        entityendermite.setSpawnedByPlayer(true);
+-                        entityendermite.setLocationAndAngles(
+-                            entitylivingbase.posX,
+-                            entitylivingbase.posY,
+-                            entitylivingbase.posZ,
+-                            entitylivingbase.rotationYaw,
+-                            entitylivingbase.rotationPitch
+-                        );
+-                        this.world.spawnEntity(entityendermite);
+-                    }
+-
+-                    if (entitylivingbase.isRiding())
+-                    {
+-                        entitylivingbase.dismountRidingEntity();
+-                    }
+-
++            try {
++                if (entitylivingbase instanceof EntityPlayerMP player) {
++                    teleportPlayer(player);
++                } else if (entitylivingbase != null) {
+                     entitylivingbase.setPositionAndUpdate(this.posX, this.posY, this.posZ);
                      entitylivingbase.fallDistance = 0.0F;
 -                    entitylivingbase.attackEntityFrom(DamageSource.FALL, 5.0F);
-+                    entitylivingbase.attackEntityFrom(DamageSource.FALL, event.getAttackDamage());
-+                    }
                  }
-             }
-             else if (entitylivingbase != null)
-@@ -161,13 +165,13 @@
+-            }
+-            else if (entitylivingbase != null)
+-            {
+-                entitylivingbase.setPositionAndUpdate(this.posX, this.posY, this.posZ);
+-                entitylivingbase.fallDistance = 0.0F;
+-            }
+-
+-            this.setDead();
++            } finally {
++                this.setDead();
++            }
++        }
++    }
++
++    private void teleportPlayer(EntityPlayerMP thrower) {
++        if (thrower.connection == null || !thrower.connection.getNetworkManager().isChannelOpen()
++                || thrower.world != this.world || thrower.isPlayerSleeping()) return;
++        EnderTeleportEvent forge = new EnderTeleportEvent(thrower, this.posX, this.posY, this.posZ, 5.0F);
++        if (net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(forge)) return;
++
++        CraftPlayer player = thrower.getBukkitEntity();
++        Location from = player.getLocation();
++        Location target = new Location(from.getWorld(), forge.getTargetX(), forge.getTargetY(), forge.getTargetZ(), from.getYaw(), from.getPitch());
++        PlayerTeleportEvent event = new PlayerTeleportEvent(player, from.clone(), target, PlayerTeleportEvent.TeleportCause.ENDER_PEARL);
++        Bukkit.getPluginManager().callEvent(event);
++        if (event.isCancelled() || thrower.connection.isDisconnected() || thrower.world != this.world || !thrower.isEntityAlive()) return;
++        WorldServer destination = PlayerList.getTeleportWorld(event.getTo());
++        if (destination == null) return;
++        if (destination == this.world) {
++            if (thrower.isRiding()) thrower.dismountRidingEntity();
++            thrower.connection.teleport(event.getTo());
++        } else {
++            thrower.getServer().getPlayerList().moveToWorld(thrower, destination.provider.getDimension(), true, event.getTo(), true);
++            if (thrower.world != destination || thrower.connection.isDisconnected()) return;
++        }
++
++        if (this.rand.nextFloat() < 0.05F && this.world.getGameRules().getBoolean("doMobSpawning")) {
++            EntityEndermite mite = new EntityEndermite(this.world);
++            mite.setSpawnedByPlayer(true);
++            mite.setLocationAndAngles(from.getX(), from.getY(), from.getZ(), from.getYaw(), from.getPitch());
++            this.world.addEntity(mite, CreatureSpawnEvent.SpawnReason.ENDER_PEARL);
++        }
++        thrower.fallDistance = 0.0F;
++        if (forge.getAttackDamage() > 0.0F) {
++            Entity previous = CraftEventFactory.entityDamage;
++            try {
++                CraftEventFactory.entityDamage = this;
++                thrower.attackEntityFrom(DamageSource.FALL, forge.getAttackDamage());
++            } finally {
++                CraftEventFactory.entityDamage = previous;
++            }
+         }
+     }
+ 
+@@ -161,13 +181,14 @@
  
      @Nullable
      @Override
 -    public Entity changeDimension(int dimensionIn)
 +    public Entity changeDimension(int dimensionIn, net.minecraftforge.common.util.ITeleporter teleporter)
      {
-         if (this.thrower.dimension != dimensionIn)
-         {
-             this.thrower = null;
+-        if (this.thrower.dimension != dimensionIn)
+-        {
+-            this.thrower = null;
++        EntityLivingBase previous = this.thrower;
++        if (previous != null && previous.dimension != dimensionIn) this.thrower = null;
++        try {
++            return super.changeDimension(dimensionIn, teleporter);
++        } finally {
++            if (!this.isDead) this.thrower = previous;
          }
- 
+-
 -        return super.changeDimension(dimensionIn);
-+        return super.changeDimension(dimensionIn, teleporter);
      }
  }

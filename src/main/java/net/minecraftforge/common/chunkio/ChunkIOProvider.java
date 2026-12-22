@@ -73,14 +73,14 @@ class ChunkIOProvider implements Runnable
                 {
                     throw new RuntimeException(e); // Allow exception to bubble up to afterExecute
                 }
-    
+
                 if (data != null)
                 {
                     this.nbt   = (NBTTagCompound)data[1];
                     this.chunk = (Chunk)data[0];
                 }
             }
-            finally 
+            finally
             {
                 this.ran = true;
                 this.notifyAll();
@@ -107,7 +107,7 @@ class ChunkIOProvider implements Runnable
 
         provider.loadedChunks.put(ChunkPos.asLong(this.chunkInfo.x, this.chunkInfo.z), this.chunk);
         this.chunk.onLoad();
-        this.chunk.populate(provider, provider.chunkGenerator);
+        this.chunk.populateCB(provider, provider.chunkGenerator, false);
 
         this.runCallbacks();
     }
@@ -137,7 +137,7 @@ class ChunkIOProvider implements Runnable
         this.callbacks.clear();
     }
 
-    public QueuedChunk getChunkInfo() 
+    public QueuedChunk getChunkInfo()
     {
     	return chunkInfo;
     }

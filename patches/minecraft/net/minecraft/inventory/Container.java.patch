@@ -1,8 +1,117 @@
 --- before/net/minecraft/inventory/Container.java
 +++ after/net/minecraft/inventory/Container.java
-@@ -81,9 +81,11 @@
+@@ -18,6 +18,26 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import net.minecraftforge.items.wrapper.PlayerInvWrapper;
++
++import org.bukkit.Bukkit;
++import org.bukkit.craftbukkit.v1_12_R1.entity.CraftPlayer;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftInventory;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftInventoryView;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack;
++import org.bukkit.event.Event;
++import org.bukkit.event.inventory.InventoryDragEvent;
++import org.bukkit.event.inventory.InventoryType;
++import org.bukkit.inventory.Inventory;
++import org.bukkit.inventory.InventoryView;
++
++import catserver.server.inventory.CatCustomInventory;
++
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.Iterator;
++import java.util.Map;
  
-             if (!ItemStack.areItemStacksEqual(itemstack1, itemstack))
+ public abstract class Container
+ {
+@@ -28,9 +48,75 @@
+     private short transactionID;
+     private int dragMode = -1;
+     private int dragEvent;
+-    private final Set<Slot> dragSlots = Sets.newHashSet();
+-    protected List<IContainerListener> listeners = Lists.newArrayList();
+-    private final Set<EntityPlayer> playerList = Sets.newHashSet();
++    private final Set<Slot> dragSlots = Sets.<Slot>newHashSet();
++    protected List<IContainerListener> listeners = Lists.<IContainerListener>newArrayList();
++    private final Set<EntityPlayer> playerList = Sets.<EntityPlayer>newHashSet();
++    private int tickCount; // Spigot
++
++    public boolean checkReachable = true;
++    private InventoryView bukkitView;
++    private boolean isBukkitViewCreated;
++
++    @Nullable
++    public InventoryView getBukkitView() {
++        if(!isBukkitViewCreated) {
++            isBukkitViewCreated = true;
++            bukkitView = computeBukkitView();
++            return bukkitView;
++        }
++        return bukkitView;
++    }
++
++    public void setBukkitView(InventoryView bukkitView) {
++        this.bukkitView = bukkitView;
++        isBukkitViewCreated = true;
++    }
++
++    @Nullable
++    private InventoryView computeBukkitView() {
++        Set<IInventory> uniqueInventorySet = new HashSet<>();
++        for(Slot slot : inventorySlots)
++            if (slot.inventory != null) uniqueInventorySet.add(slot.inventory);
++        List<IInventory> inventories = new ArrayList<>(uniqueInventorySet);
++        InventoryPlayer playerInv = null;
++
++        for(Iterator<IInventory> it = inventories.iterator(); it.hasNext();) {
++            IInventory inv = it.next();
++            if(inv instanceof InventoryPlayer) {
++                playerInv = (InventoryPlayer) inv;
++                it.remove();
++                break;
++            } else if (inv instanceof PlayerInvWrapper) {
++                playerInv = CatCustomInventory.getPlayerInv((PlayerInvWrapper) inv);
++                it.remove();
++                break;
++            }
++        }
++        if(playerInv == null)
++            return null;
++        CraftPlayer bukkitPlayer = (CraftPlayer) playerInv.player.getBukkitEntity();
++        Inventory craftInv;
++        if(inventories.size() != 1)
++            craftInv = Bukkit.getServer().createInventory(bukkitPlayer, InventoryType.CHEST);
++        else
++            craftInv = new CraftInventory(inventories.get(0));
++
++        return new CraftInventoryView(bukkitPlayer, craftInv, this);
++    }
++
++    public void transferTo(Container other, org.bukkit.craftbukkit.v1_12_R1.entity.CraftHumanEntity player) {
++        InventoryView source = this.getBukkitView(), destination = other.getBukkitView();
++        // CatServer start - prevent npe
++        if (source != null) {
++            ((CraftInventory) source.getTopInventory()).getInventory().onClose(player);
++            ((CraftInventory) source.getBottomInventory()).getInventory().onClose(player);
++        }
++        if (destination != null) {
++            ((CraftInventory) destination.getTopInventory()).getInventory().onOpen(player);
++            ((CraftInventory) destination.getBottomInventory()).getInventory().onOpen(player);
++        }
++        // CatServer end
++    }
+ 
+     protected Slot addSlotToContainer(Slot slotIn)
+     {
+@@ -79,17 +165,20 @@
+             ItemStack itemstack = this.inventorySlots.get(i).getStack();
+             ItemStack itemstack1 = this.inventoryItemStacks.get(i);
+ 
+-            if (!ItemStack.areItemStacksEqual(itemstack1, itemstack))
++            if (!ItemStack.fastMatches(itemstack1, itemstack) || (tickCount % org.spigotmc.SpigotConfig.itemDirtyTicks == 0 && !ItemStack.areItemStacksEqual(itemstack1, itemstack))) // Spigot
              {
 +                boolean clientStackChanged = !ItemStack.areItemStacksEqualUsingNBTShareTag(itemstack1, itemstack);
                  itemstack1 = itemstack.isEmpty() ? ItemStack.EMPTY : itemstack.copy();
@@ -12,7 +121,103 @@
                  for (int j = 0; j < this.listeners.size(); j++)
                  {
                      this.listeners.get(j).sendSlotContents(this, i, itemstack1);
-@@ -600,18 +602,19 @@
+                 }
+             }
+         }
++        tickCount++; // Spigot
+     }
+ 
+     public boolean enchantItem(EntityPlayer playerIn, int id)
+@@ -158,6 +247,10 @@
+             }
+             else if (this.dragEvent == 1)
+             {
++                if (slotId < 0 || slotId >= this.inventorySlots.size()) {
++                    this.resetDrag();
++                    return ItemStack.EMPTY;
++                }
+                 Slot slot7 = this.inventorySlots.get(slotId);
+                 ItemStack itemstack12 = inventoryplayer.getItemStack();
+ 
+@@ -176,7 +269,7 @@
+                 {
+                     ItemStack itemstack9 = inventoryplayer.getItemStack().copy();
+                     int k1 = inventoryplayer.getItemStack().getCount();
+-
++                    Map<Integer, ItemStack> draggedSlots = new HashMap<>(); // CraftBukkit - Store slots from drag in map (raw slot id -> new stack)
+                     for (Slot slot8 : this.dragSlots)
+                     {
+                         ItemStack itemstack13 = inventoryplayer.getItemStack();
+@@ -198,12 +291,39 @@
+                             }
+ 
+                             k1 -= itemstack14.getCount() - j3;
+-                            slot8.putStack(itemstack14);
++                                draggedSlots.put(slot8.slotNumber, itemstack14); // CraftBukkit - Put in map instead of setting
+                         }
+                     }
+ 
++                    // Stage the drag until all listeners have returned. A listener may close the window,
++                    // which already settles the original cursor and replaces it with ItemStack.EMPTY (not null).
+                     itemstack9.setCount(k1);
+-                    inventoryplayer.setItemStack(itemstack9);
++                    InventoryView view = player.world.isRemote ? null : getBukkitView();
++                    if (view == null) {
++                        draggedSlots.forEach((index, stack) -> this.getSlot(index).putStack(stack));
++                        inventoryplayer.setItemStack(itemstack9);
++                    } else {
++                        ItemStack oldCursor = inventoryplayer.getItemStack();
++                        ItemStack snapshot = oldCursor.copy();
++                        int window = this.windowId;
++                        Map<Integer, org.bukkit.inventory.ItemStack> eventItems = new HashMap<>();
++                        draggedSlots.forEach((index, stack) -> eventItems.put(index, CraftItemStack.asBukkitCopy(stack)));
++                        InventoryDragEvent event = new InventoryDragEvent(view,
++                                itemstack9.isEmpty() ? null : CraftItemStack.asBukkitCopy(itemstack9),
++                                CraftItemStack.asBukkitCopy(snapshot), this.dragMode == 1, eventItems);
++                        player.world.getServer().getPluginManager().callEvent(event);
++
++                        if (player.openContainer == this && window == this.windowId && event.getResult() != Event.Result.DENY
++                                && inventoryplayer.getItemStack() == oldCursor && ItemStack.areItemStacksEqual(snapshot, oldCursor)) {
++                            // Use the native stacks so custom item capabilities are not serialized away.
++                            draggedSlots.forEach((index, stack) -> this.getSlot(index).putStack(stack));
++                            inventoryplayer.setItemStack(CraftItemStack.asNMSCopy(event.getCursor()));
++                        }
++                        if (player instanceof EntityPlayerMP serverPlayer && serverPlayer.connection != null) {
++                            serverPlayer.sendContainerToPlayer(player.openContainer);
++                        }
++                    }
++                    // CraftBukkit end
+                 }
+ 
+                 this.resetDrag();
+@@ -225,8 +345,9 @@
+                 {
+                     if (dragType == 0)
+                     {
+-                        player.dropItem(inventoryplayer.getItemStack(), true);
++                        ItemStack carried = inventoryplayer.getItemStack();
+                         inventoryplayer.setItemStack(ItemStack.EMPTY);
++                        player.dropItem(carried, true);
+                     }
+ 
+                     if (dragType == 1)
+@@ -363,6 +484,15 @@
+                     }
+ 
+                     slot6.onSlotChanged();
++                    // CraftBukkit start - Make sure the client has the right slot contents
++                    if (player instanceof EntityPlayerMP && slot6.getSlotStackLimit() != 64) {
++                        ((EntityPlayerMP) player).connection.sendPacket(new SPacketSetSlot(this.windowId, slot6.slotNumber, slot6.getStack()));
++                        // Updating a crafting inventory makes the client reset the result slot, have to send it again
++                        if (getBukkitView() != null && (this.getBukkitView().getType() == InventoryType.WORKBENCH || this.getBukkitView().getType() == InventoryType.CRAFTING)) {  // CatServer - mods bypass
++                            ((EntityPlayerMP) player).connection.sendPacket(new SPacketSetSlot(this.windowId, 0, this.getSlot(0).getStack()));
++                        }
++                    }
++                    // CraftBukkit end
+                 }
+             }
+         }
+@@ -600,18 +730,19 @@
                          && ItemStack.areItemStackTagsEqual(stack, itemstack))
                  {
                      int j = itemstack.getCount() + stack.getCount();
@@ -36,7 +241,7 @@
                          slot.onSlotChanged();
                          flag = true;
                      }
-@@ -727,7 +730,7 @@
+@@ -727,7 +858,7 @@
                  stack.setCount(1);
                  break;
              case 2:
@@ -45,3 +250,13 @@
          }
  
          stack.grow(slotStackSize);
+@@ -788,6 +919,9 @@
+                 p_192389_4_.setRecipeUsed(irecipe);
+                 itemstack = irecipe.getCraftingResult(p_192389_3_);
+             }
++
++            if (p_192389_3_.resultInventory != null && getBukkitView() != null) // CatServer - mods bypass
++                itemstack = org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callPreCraftEvent(p_192389_3_, itemstack, getBukkitView(), false); // CraftBukkit
+ 
+             p_192389_4_.setInventorySlotContents(0, itemstack);
+             entityplayermp.connection.sendPacket(new SPacketSetSlot(this.windowId, 0, itemstack));

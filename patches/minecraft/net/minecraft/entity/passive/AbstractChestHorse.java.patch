@@ -1,0 +1,23 @@
+--- before/net/minecraft/entity/passive/AbstractChestHorse.java
++++ after/net/minecraft/entity/passive/AbstractChestHorse.java
+@@ -78,7 +78,7 @@
+     @Override
+     public void onDeath(DamageSource cause)
+     {
+-        super.onDeath(cause);
++        // super.onDeath(cause); // CraftBukkit - moved down
+ 
+         if (this.hasChest())
+         {
+@@ -87,8 +87,10 @@
+                 this.dropItem(Item.getItemFromBlock(Blocks.CHEST), 1);
+             }
+ 
+-            this.setChested(false);
++            // this.setChested(false); // CraftBukkit - moved down
+         }
++        super.onDeath(cause);
++        this.setChested(false);
+     }
+ 
+     public static void registerFixesAbstractChestHorse(DataFixer fixer, Class<?> entityClass)

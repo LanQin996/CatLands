@@ -1,6 +1,6 @@
 --- before/net/minecraft/world/chunk/storage/AnvilChunkLoader.java
 +++ after/net/minecraft/world/chunk/storage/AnvilChunkLoader.java
-@@ -49,10 +49,32 @@
+@@ -49,26 +49,49 @@
          this.fixer = dataFixerIn;
      }
  
@@ -14,8 +14,9 @@
      @Override
      public Chunk loadChunk(World worldIn, int x, int z) throws IOException
      {
++        worldIn.timings.syncChunkLoadDataTimer.startTiming(); // Spigot
 +        Object[] data = this.loadChunk__Async(worldIn, x, z);
-+
++        worldIn.timings.syncChunkLoadDataTimer.stopTiming(); // Spigot
 +        if (data != null)
 +        {
 +            Chunk chunk = (Chunk) data[0];
@@ -33,11 +34,19 @@
          ChunkPos chunkpos = new ChunkPos(x, z);
          NBTTagCompound nbttagcompound = this.chunksToSave.get(chunkpos);
  
-@@ -66,9 +88,10 @@
+         if (nbttagcompound == null)
+         {
+-            DataInputStream datainputstream = RegionFileCache.getChunkInputStream(this.chunkSaveLocation, x, z);
++            NBTTagCompound nbtTagCompound = RegionFileCache.getChunkInputStreamCB(this.chunkSaveLocation, x, z);
+ 
+-            if (datainputstream == null)
++            if (nbtTagCompound == null)
+             {
+                 return null;
              }
  
-             nbttagcompound = this.fixer.process(FixTypes.CHUNK, CompressedStreamTools.read(datainputstream));
-+            datainputstream.close(); // Forge: close stream after use
+-            nbttagcompound = this.fixer.process(FixTypes.CHUNK, CompressedStreamTools.read(datainputstream));
++            nbttagcompound = this.fixer.process(FixTypes.CHUNK, nbtTagCompound);
          }
  
 -        return this.checkedReadChunkFromNBT(worldIn, x, z, nbttagcompound);
@@ -119,7 +128,7 @@
  
              try
              {
-@@ -180,16 +232,18 @@
+@@ -180,24 +232,27 @@
                      }
                      catch (Exception exception)
                      {
@@ -140,7 +149,19 @@
          }
      }
  
-@@ -320,11 +374,19 @@
+     private void writeChunkData(ChunkPos pos, NBTTagCompound compound) throws IOException
+     {
+-        DataOutputStream dataoutputstream = RegionFileCache.getChunkOutputStream(this.chunkSaveLocation, pos.x, pos.z);
+-        CompressedStreamTools.write(compound, dataoutputstream);
+-        dataoutputstream.close();
++        // DataOutputStream dataoutputstream = RegionFileCache.getChunkOutputStream(this.chunkSaveLocation, pos.x, pos.z);
++        // CompressedStreamTools.write(compound, dataoutputstream);
++        // dataoutputstream.close();
++        RegionFileCache.getChunkOutputStream(this.chunkSaveLocation, pos.x, pos.z, compound);
+     }
+ 
+     @Override
+@@ -320,11 +375,19 @@
              {
                  NBTTagCompound nbttagcompound2 = new NBTTagCompound();
  
@@ -160,7 +181,7 @@
              }
          }
  
-@@ -333,8 +395,16 @@
+@@ -333,8 +396,16 @@
  
          for (TileEntity tileentity : chunkIn.getTileEntityMap().values())
          {
@@ -177,7 +198,7 @@
          }
  
          compound.setTag("TileEntities", nbttaglist2);
-@@ -360,6 +430,18 @@
+@@ -360,6 +431,18 @@
  
              compound.setTag("TileTicks", nbttaglist3);
          }
@@ -196,7 +217,7 @@
      }
  
      private Chunk readChunkFromNBT(World worldIn, NBTTagCompound compound)
-@@ -403,6 +485,16 @@
+@@ -403,6 +486,17 @@
              chunk.setBiomeArray(compound.getByteArray("Biomes"));
          }
  
@@ -210,26 +231,67 @@
 +
 +    public void loadEntities(World worldIn, NBTTagCompound compound, Chunk chunk)
 +    {
++        worldIn.timings.syncChunkLoadEntitiesTimer.startTiming(); // Spigot
          NBTTagList nbttaglist1 = compound.getTagList("Entities", 10);
  
          for (int j1 = 0; j1 < nbttaglist1.tagCount(); j1++)
-@@ -451,8 +543,6 @@
+@@ -411,7 +505,8 @@
+             readChunkEntity(nbttagcompound1, worldIn, chunk);
+             chunk.setHasEntities(true);
+         }
+-
++        worldIn.timings.syncChunkLoadEntitiesTimer.stopTiming(); // Spigot
++        worldIn.timings.syncChunkLoadTileEntitiesTimer.startTiming(); // Spigot
+         NBTTagList nbttaglist2 = compound.getTagList("TileEntities", 10);
+ 
+         for (int k1 = 0; k1 < nbttaglist2.tagCount(); k1++)
+@@ -424,7 +519,8 @@
+                 chunk.addTileEntity(tileentity);
+             }
+         }
+-
++        worldIn.timings.syncChunkLoadTileEntitiesTimer.stopTiming(); // Spigot
++        worldIn.timings.syncChunkLoadTileTicksTimer.startTiming(); // Spigot
+         if (compound.hasKey("TileTicks", 9))
+         {
+             NBTTagList nbttaglist3 = compound.getTagList("TileTicks", 10);
+@@ -451,8 +547,7 @@
                  );
              }
          }
 -
 -        return chunk;
++        worldIn.timings.syncChunkLoadTileTicksTimer.stopTiming(); // Spigot
      }
  
      @Nullable
-@@ -584,5 +674,10 @@
+@@ -543,8 +638,11 @@
  
+     public static void spawnEntity(Entity entityIn, World worldIn)
+     {
+-        if (worldIn.spawnEntity(entityIn) && entityIn.isBeingRidden())
+-        {
++        spawnEntity(entityIn, worldIn, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.DEFAULT);
++    }
++
++    public static void spawnEntity(Entity entityIn, World worldIn, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason reason) {
++        if (worldIn.addEntity(entityIn, reason) && entityIn.isBeingRidden()) {
+             for (Entity entity : entityIn.getPassengers())
+             {
+                 spawnEntity(entity, worldIn);
+@@ -585,4 +683,15 @@
              return entity;
          }
-+    }
+     }
 +
 +    public int getPendingSaveCount()
 +    {
 +        return this.chunksToSave.size();
-     }
++    }
++
++    // CatServer start - Add spigot method
++    public void saveChunk(World world, Chunk chunk, boolean unloaded) throws MinecraftException, IOException {
++        saveChunk(world, chunk);
++    }
++    // CatServer end
  }

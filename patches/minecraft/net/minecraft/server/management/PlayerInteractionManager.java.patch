@@ -1,6 +1,59 @@
 --- before/net/minecraft/server/management/PlayerInteractionManager.java
 +++ after/net/minecraft/server/management/PlayerInteractionManager.java
-@@ -91,7 +91,7 @@
+@@ -1,19 +1,29 @@
+ package net.minecraft.server.management;
+ 
+ import net.minecraft.block.Block;
++import net.minecraft.block.BlockCake;
+ import net.minecraft.block.BlockChest;
+ import net.minecraft.block.BlockCommandBlock;
++import net.minecraft.block.BlockDoor;
++import net.minecraft.block.BlockShulkerBox;
+ import net.minecraft.block.BlockStructure;
+ import net.minecraft.block.material.Material;
+ import net.minecraft.block.state.IBlockState;
++import net.minecraft.enchantment.EnchantmentHelper;
++import net.minecraft.entity.item.EntityItem;
+ import net.minecraft.entity.player.EntityPlayer;
+ import net.minecraft.entity.player.EntityPlayerMP;
++import net.minecraft.init.Blocks;
++import net.minecraft.init.Enchantments;
++import net.minecraft.inventory.EntityEquipmentSlot;
+ import net.minecraft.inventory.IInventory;
+ import net.minecraft.item.ItemBlock;
+ import net.minecraft.item.ItemStack;
+ import net.minecraft.item.ItemSword;
++import net.minecraft.network.Packet;
+ import net.minecraft.network.play.server.SPacketBlockChange;
+ import net.minecraft.network.play.server.SPacketPlayerListItem;
++import net.minecraft.server.MinecraftServer;
+ import net.minecraft.tileentity.TileEntity;
+ import net.minecraft.tileentity.TileEntityChest;
+ import net.minecraft.util.ActionResult;
+@@ -25,6 +35,13 @@
+ import net.minecraft.world.ILockableContainer;
+ import net.minecraft.world.World;
+ import net.minecraft.world.WorldServer;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
++import org.bukkit.event.Event;
++import org.bukkit.event.block.Action;
++import org.bukkit.event.block.BlockBreakEvent;
++import org.bukkit.event.player.PlayerInteractEvent;
++
++import java.util.ArrayList;
+ 
+ public class PlayerInteractionManager
+ {
+@@ -84,14 +101,15 @@
+ 
+     public void updateBlockRemoving()
+     {
+-        this.curblockDamage++;
++        // ++this.curblockDamage;
++        this.curblockDamage = catserver.server.CatServer.getCurrentTick(); // CatServer - implement realtime
+ 
+         if (this.receivedFinishDiggingPacket)
+         {
              int i = this.curblockDamage - this.initialBlockDamage;
              IBlockState iblockstate = this.world.getBlockState(this.delayedDestroyPos);
  
@@ -9,7 +62,7 @@
              {
                  this.receivedFinishDiggingPacket = false;
              }
-@@ -117,7 +117,7 @@
+@@ -117,7 +135,7 @@
          {
              IBlockState iblockstate1 = this.world.getBlockState(this.destroyPos);
  
@@ -18,7 +71,7 @@
              {
                  this.world.sendBlockBreakProgress(this.player.getEntityId(), this.destroyPos, -1);
                  this.durabilityRemainingOnBlock = -1;
-@@ -126,7 +126,7 @@
+@@ -126,7 +144,7 @@
              else
              {
                  int k = this.curblockDamage - this.initialDamage;
@@ -27,16 +80,31 @@
                  int l = (int)(f1 * 10.0F);
  
                  if (l != this.durabilityRemainingOnBlock)
-@@ -140,6 +140,16 @@
+@@ -138,8 +156,31 @@
+         }
+     }
  
++    private void resyncBlock(BlockPos pos) {
++        if (this.player.connection == null) return; // Forge FakePlayer has no network endpoint.
++        this.player.connection.sendPacket(new SPacketBlockChange(this.world, pos));
++        TileEntity tile = this.world.getTileEntity(pos);
++        Packet<?> update = tile == null ? null : tile.getUpdatePacket();
++        if (update != null) this.player.connection.sendPacket(update);
++    }
++
      public void onBlockClicked(BlockPos pos, EnumFacing side)
      {
++        PlayerInteractEvent playerInteractEvent = CraftEventFactory.callPlayerInteractEvent(this.player, Action.LEFT_CLICK_BLOCK, pos, side, this.player.inventory.getCurrentItem(), EnumHand.MAIN_HAND);
++        if (playerInteractEvent.isCancelled()) {
++            resyncBlock(pos);
++            return;
++        }
 +        double reachDist = player.getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue();
-+        net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock event = net.minecraftforge.common.ForgeHooks.onLeftClickBlock(player, pos, side, net.minecraftforge.common.ForgeHooks.rayTraceEyeHitVec(player, reachDist + 1));
++        net.minecraftforge.event.entity.player.PlayerInteractEvent.LeftClickBlock event = /* net.minecraftforge.common.ForgeHooks */ catserver.server.CatServerHooks.onLeftClickBlock(player, pos, side, net.minecraftforge.common.ForgeHooks.rayTraceEyeHitVec(player, reachDist + 1));
 +        if (event.isCanceled())
 +        {
 +            // Restore block and te data
-+            player.connection.sendPacket(new SPacketBlockChange(world, pos));
++            resyncBlock(pos);
 +            world.notifyBlockUpdate(pos, world.getBlockState(pos), world.getBlockState(pos), 3);
 +            return;
 +        }
@@ -44,7 +112,7 @@
          if (this.isCreative())
          {
              if (!this.world.extinguishFire(null, pos, side))
-@@ -175,17 +185,36 @@
+@@ -175,17 +216,67 @@
                  }
              }
  
@@ -53,9 +121,22 @@
              float f = 1.0F;
  
 -            if (iblockstate.getMaterial() != Material.AIR)
-+            if (!iblockstate.getBlock().isAir(iblockstate, world, pos))
-             {
+-            {
 -                block.onBlockClicked(this.world, pos, this.player);
++            // CraftBukkit start - Swings at air do *NOT* exist.
++            if (playerInteractEvent.useInteractedBlock() == Event.Result.DENY) {
++                // If we denied a door from opening, we need to send a correcting update to the client, as it already opened the door.
++                IBlockState data = this.world.getBlockState(pos);
++                if (block == Blocks.OAK_DOOR) {
++                    // For some reason *BOTH* the bottom/top part have to be marked updated.
++                    boolean bottom = data.getValue(BlockDoor.HALF) == BlockDoor.EnumDoorHalf.LOWER;
++                    resyncBlock(pos);
++                    resyncBlock(bottom ? pos.up() : pos.down());
++                } else if (block == Blocks.TRAPDOOR) {
++
++                    resyncBlock(pos);
++                }
++            } else if (iblockstate.getMaterial() != Material.AIR) {
 +                if (event.getUseBlock() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY)
 +                {
 +                    block.onBlockClicked(this.world, pos, this.player);
@@ -64,28 +145,52 @@
 +                else
 +                {
 +                    // Restore block and te data
-+                    player.connection.sendPacket(new SPacketBlockChange(world, pos));
++                    resyncBlock(pos);
 +                    world.notifyBlockUpdate(pos, world.getBlockState(pos), world.getBlockState(pos), 3);
 +                }
                  f = iblockstate.getPlayerRelativeBlockHardness(this.player, this.player.world, pos);
              }
+-
+-            if (iblockstate.getMaterial() != Material.AIR && f >= 1.0F)
++            if (playerInteractEvent.useItemInHand() == Event.Result.DENY) {
++                // If we 'insta destroyed' then the client needs to be informed.
++                if (f > 1.0f) {
++                    resyncBlock(pos);
++                }
++                return;
++            }
++            org.bukkit.event.block.BlockDamageEvent blockEvent = CraftEventFactory.callBlockDamageEvent(this.player, pos.getX(), pos.getY(), pos.getZ(), this.player.inventory.getCurrentItem(), f >= 1.0f);
++
++            if (blockEvent.isCancelled()) {
++                // Let the client know the block still exists
++                resyncBlock(pos);
++                return;
++            }
++
++            if (blockEvent.getInstaBreak()) {
++                f = 2.0f;
++            }
++
 +            if (event.getUseItem() == net.minecraftforge.fml.common.eventhandler.Event.Result.DENY)
 +            {
 +                if (f >= 1.0F)
 +                {
 +                    // Restore block and te data
-+                    player.connection.sendPacket(new SPacketBlockChange(world, pos));
++                    resyncBlock(pos);
 +                    world.notifyBlockUpdate(pos, world.getBlockState(pos), world.getBlockState(pos), 3);
 +                }
 +                return;
 +            }
- 
--            if (iblockstate.getMaterial() != Material.AIR && f >= 1.0F)
++
 +            if (!iblockstate.getBlock().isAir(iblockstate, world, pos) && f >= 1.0F)
              {
                  this.tryHarvestBlock(pos);
              }
-@@ -207,9 +236,9 @@
+@@ -204,12 +295,13 @@
+     {
+         if (pos.equals(this.destroyPos))
+         {
++            this.curblockDamage = catserver.server.CatServer.getCurrentTick(); // CatServer - implement realtime
              int i = this.curblockDamage - this.initialDamage;
              IBlockState iblockstate = this.world.getBlockState(pos);
  
@@ -97,7 +202,16 @@
  
                  if (f >= 0.7F)
                  {
-@@ -236,9 +265,13 @@
+@@ -225,6 +317,8 @@
+                     this.initialBlockDamage = this.initialDamage;
+                 }
+             }
++        } else {
++            resyncBlock(pos);
+         }
+     }
+ 
+@@ -236,9 +330,13 @@
  
      private boolean removeBlock(BlockPos pos)
      {
@@ -113,19 +227,25 @@
  
          if (flag)
          {
-@@ -250,9 +283,8 @@
+@@ -248,11 +346,14 @@
+         return flag;
+     }
  
++    /**
++     * Attempts to harvest a block
++     */
      public boolean tryHarvestBlock(BlockPos pos)
      {
 -        if (this.gameType.isCreative()
 -                && !this.player.getHeldItemMainhand().isEmpty()
 -                && this.player.getHeldItemMainhand().getItem() instanceof ItemSword)
++        catserver.server.CatServerEventHandler.bukkitBlockBreakEventCapture.reset(); // CatServer
 +        int exp = net.minecraftforge.common.ForgeHooks.onBlockBreakEvent(world, gameType, player, pos);
 +        if (exp == -1)
          {
              return false;
          }
-@@ -269,53 +301,41 @@
+@@ -269,53 +370,41 @@
              }
              else
              {
@@ -160,8 +280,9 @@
  
                  if (this.isCreative())
                  {
+-                    this.player.connection.sendPacket(new SPacketBlockChange(this.world, pos));
 +                    flag1 = this.removeBlock(pos);
-                     this.player.connection.sendPacket(new SPacketBlockChange(this.world, pos));
++                    resyncBlock(pos);
                  }
                  else
                  {
@@ -176,8 +297,9 @@
 +                        if (itemstack1.isEmpty()) net.minecraftforge.event.ForgeEventFactory.onPlayerDestroyItem(this.player, itemstack2, EnumHand.MAIN_HAND);
                      }
  
+-                    if (flag1 && flag)
 +                    flag1 = this.removeBlock(pos, flag);
-                     if (flag1 && flag)
++                    if (flag1 && flag && (!catserver.server.CatServerEventHandler.bukkitBlockBreakEventCapture.hasResult() || catserver.server.CatServerEventHandler.bukkitBlockBreakEventCapture.get().isDropItems())) // CatServer - Implement BlockBreakEvent.isDropItems()
                      {
                          iblockstate.getBlock().harvestBlock(this.world, this.player, pos, iblockstate, tileentity, itemstack2);
                      }
@@ -191,7 +313,7 @@
                  return flag1;
              }
          }
-@@ -333,8 +353,11 @@
+@@ -333,8 +422,11 @@
          }
          else
          {
@@ -203,7 +325,7 @@
              ActionResult<ItemStack> actionresult = stack.useItemRightClick(worldIn, player, hand);
              ItemStack itemstack = actionresult.getResult();
  
-@@ -362,6 +385,7 @@
+@@ -362,6 +454,7 @@
  
                  if (itemstack.isEmpty())
                  {
@@ -211,69 +333,262 @@
                      player.setHeldItem(hand, ItemStack.EMPTY);
                  }
  
-@@ -417,14 +441,27 @@
+@@ -375,100 +468,188 @@
          }
-         else
-         {
+     }
+ 
+-    public EnumActionResult processRightClickBlock(
+-        EntityPlayer player,
+-        World worldIn,
+-        ItemStack stack,
+-        EnumHand hand,
+-        BlockPos pos,
+-        EnumFacing facing,
+-        float hitX,
+-        float hitY,
+-        float hitZ
+-    )
++    public boolean interactResult = false;
++    public boolean firedInteract = false;
++    private BlockPos interactedBlock;
++    private EnumHand interactedHand;
++    private net.minecraft.item.Item interactedItem;
++    private int interactedTick;
++
++    public void clearPendingInteract() {
++        firedInteract = false;
++        interactResult = false;
++        interactedBlock = null;
++        interactedItem = null;
++    }
++
++    // A block-use packet may be followed by a use-item packet for the very same action.
++    // Only share a result for that hand, item and position, allowing a single tick boundary.
++    @javax.annotation.Nullable
++    public Boolean consumeInteract(BlockPos pos, EnumHand hand, ItemStack stack) {
++        int elapsed = player.ticksExisted - interactedTick;
++        boolean matches = firedInteract && elapsed >= 0 && elapsed <= 1 && interactedHand == hand
++                && pos.equals(interactedBlock) && stack.getItem() == interactedItem;
++        boolean denied = interactResult;
++        clearPendingInteract();
++        return matches ? denied : null;
++    }
++
++    public EnumActionResult processRightClickBlock(EntityPlayer player, World worldIn, ItemStack stack, EnumHand hand, BlockPos pos, EnumFacing facing, float hitX, float hitY, float hitZ)
+     {
+-        if (this.gameType == GameType.SPECTATOR)
+-        {
+-            TileEntity tileentity = worldIn.getTileEntity(pos);
+-
+-            if (tileentity instanceof ILockableContainer)
+-            {
+-                Block block1 = worldIn.getBlockState(pos).getBlock();
+-                ILockableContainer ilockablecontainer = (ILockableContainer)tileentity;
+-
+-                if (ilockablecontainer instanceof TileEntityChest && block1 instanceof BlockChest)
+-                {
+-                    ilockablecontainer = ((BlockChest)block1).getLockableContainer(worldIn, pos);
+-                }
+-
+-                if (ilockablecontainer != null)
+-                {
+-                    player.displayGUIChest(ilockablecontainer);
+-                    return EnumActionResult.SUCCESS;
+-                }
+-            }
+-            else if (tileentity instanceof IInventory)
+-            {
+-                player.displayGUIChest((IInventory)tileentity);
+-                return EnumActionResult.SUCCESS;
+-            }
+-
+-            return EnumActionResult.PASS;
+-        }
+-        else
+-        {
 -            if (!player.isSneaking() || player.getHeldItemMainhand().isEmpty() && player.getHeldItemOffhand().isEmpty())
-+            double reachDist = player.getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue();
-+            net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event = net.minecraftforge.common.ForgeHooks
-+                    .onRightClickBlock(player, hand, pos, facing, net.minecraftforge.common.ForgeHooks.rayTraceEyeHitVec(player, reachDist + 1));
-+            if (event.isCanceled()) return event.getCancellationResult();
-+
-+            EnumActionResult result = EnumActionResult.PASS;
-+            if (event.getUseItem() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY)
-+            {
-+                result = stack.onItemUseFirst(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-+                if (result != EnumActionResult.PASS) return result ;
-+            }
-+
-+            boolean bypass = player.getHeldItemMainhand().doesSneakBypassUse(worldIn, pos, player) && player.getHeldItemOffhand().doesSneakBypassUse(worldIn, pos, player);
-+
-+            if (!player.isSneaking() || bypass || event.getUseBlock() == net.minecraftforge.fml.common.eventhandler.Event.Result.ALLOW)
-             {
-                 IBlockState iblockstate = worldIn.getBlockState(pos);
+-            {
+-                IBlockState iblockstate = worldIn.getBlockState(pos);
 -
 -                if (iblockstate.getBlock()
 -                        .onBlockActivated(worldIn, pos, iblockstate, player, hand, facing, hitX, hitY, hitZ))
-+                if(event.getUseBlock() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY)
-+                if (iblockstate.getBlock().onBlockActivated(worldIn, pos, iblockstate, player, hand, facing, hitX, hitY, hitZ))
-                 {
+-                {
 -                    return EnumActionResult.SUCCESS;
-+                    result = EnumActionResult.SUCCESS;
-                 }
+-                }
+-            }
+-
+-            if (stack.isEmpty())
+-            {
+-                return EnumActionResult.PASS;
+-            }
+-            else if (player.getCooldownTracker().hasCooldown(stack.getItem()))
+-            {
++        clearPendingInteract();
++        IBlockState blockdata = worldIn.getBlockState(pos);
++
++        if (blockdata.getBlock() != Blocks.AIR) {
++            boolean cancelledBlock = false;
++
++            if (this.gameType == GameType.SPECTATOR) {
++                TileEntity tileentity = worldIn.getTileEntity(pos);
++                cancelledBlock = !(tileentity instanceof ILockableContainer || tileentity instanceof IInventory);
++            }
++
++            if (!player.getBukkitEntity().isOp() && stack != null && Block.getBlockFromItem(stack.getItem()) instanceof BlockCommandBlock) {
++                cancelledBlock = true;
++            }
++
++            PlayerInteractEvent cbEvent = CraftEventFactory.callPlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, pos, facing, stack, cancelledBlock, hand);
++            firedInteract = true;
++            interactedBlock = pos.toImmutable();
++            interactedHand = hand;
++            interactedItem = stack.getItem();
++            interactedTick = player.ticksExisted;
++            interactResult = cbEvent.useItemInHand() == Event.Result.DENY;
++
++            if (cbEvent.useInteractedBlock() == Event.Result.DENY) {
++                // If we denied a door from opening, we need to send a correcting update to the client, as it already opened the door.
++                if (blockdata.getBlock() instanceof BlockDoor) {
++                    boolean bottom = blockdata.getValue(BlockDoor.HALF) == BlockDoor.EnumDoorHalf.LOWER;
++                    resyncBlock(bottom ? pos.up() : pos.down());
++                } else if (blockdata.getBlock() instanceof BlockCake && this.player.connection != null) {
++                    ((EntityPlayerMP) player).getBukkitEntity().sendHealthUpdate(); // SPIGOT-1341 - reset health for cake
++                }
++                ((EntityPlayerMP) player).getBukkitEntity().updateInventory(); // SPIGOT-2867
++                return (cbEvent.useItemInHand() != Event.Result.ALLOW) ? EnumActionResult.SUCCESS : EnumActionResult.PASS;
++            }
++            else if (this.gameType == GameType.SPECTATOR)
++            {
++                TileEntity tileentity = worldIn.getTileEntity(pos);
++
++                if (tileentity instanceof ILockableContainer)
++                {
++                    Block block1 = worldIn.getBlockState(pos).getBlock();
++                    ILockableContainer ilockablecontainer = (ILockableContainer)tileentity;
++
++                    if (ilockablecontainer instanceof TileEntityChest && block1 instanceof BlockChest)
++                    {
++                        ilockablecontainer = ((BlockChest)block1).getLockableContainer(worldIn, pos);
++                    }
++
++                    if (ilockablecontainer != null)
++                    {
++                        player.displayGUIChest(ilockablecontainer);
++                        return EnumActionResult.SUCCESS;
++                    }
++                }
++                else if (tileentity instanceof IInventory)
++                {
++                    player.displayGUIChest((IInventory)tileentity);
++                    return EnumActionResult.SUCCESS;
++                }
++
+                 return EnumActionResult.PASS;
              }
- 
-@@ -452,16 +489,22 @@
-                 {
-                     int j = stack.getMetadata();
-                     int i = stack.getCount();
+             else
+             {
+-                if (stack.getItem() instanceof ItemBlock && !player.canUseCommandBlock())
+-                {
+-                    Block block = ((ItemBlock)stack.getItem()).getBlock();
+-
+-                    if (block instanceof BlockCommandBlock || block instanceof BlockStructure)
+-                    {
+-                        return EnumActionResult.FAIL;
+-                    }
+-                }
+-
+-                if (this.isCreative())
+-                {
+-                    int j = stack.getMetadata();
+-                    int i = stack.getCount();
 -                    EnumActionResult enumactionresult = stack.onItemUse(
 -                                                            player, worldIn, pos, hand, facing, hitX, hitY, hitZ
 -                                                        );
-+                    if (result != EnumActionResult.SUCCESS && event.getUseItem() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY
-+                            || result == EnumActionResult.SUCCESS && event.getUseItem() == net.minecraftforge.fml.common.eventhandler.Event.Result.ALLOW) {
-+                    EnumActionResult enumactionresult = stack.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-                     stack.setItemDamage(j);
-                     stack.setCount(i);
-                     return enumactionresult;
-+                    } else return result;
-                 }
-                 else
-                 {
+-                    stack.setItemDamage(j);
+-                    stack.setCount(i);
+-                    return enumactionresult;
+-                }
+-                else
+-                {
 -                    return stack.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-+                    if (result != EnumActionResult.SUCCESS && event.getUseItem() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY
-+                            || result == EnumActionResult.SUCCESS && event.getUseItem() == net.minecraftforge.fml.common.eventhandler.Event.Result.ALLOW) {
-+                        ItemStack copyBeforeUse = stack.copy();
-+                        result = stack.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
-+                        if (stack.isEmpty()) net.minecraftforge.event.ForgeEventFactory.onPlayerDestroyItem(player, copyBeforeUse, hand);
-+                    } return result;
++                double reachDist = player.getEntityAttribute(EntityPlayer.REACH_DISTANCE).getAttributeValue();
++                net.minecraftforge.event.entity.player.PlayerInteractEvent.RightClickBlock event = /* net.minecraftforge.common.ForgeHooks */ catserver.server.CatServerHooks
++                        .onRightClickBlock(player, hand, pos, facing, net.minecraftforge.common.ForgeHooks.rayTraceEyeHitVec(player, reachDist + 1));
++                if (event.isCanceled()) {
++                    interactResult = true;
++                    return event.getCancellationResult();
++                }
++                if (event.getUseItem() == net.minecraftforge.fml.common.eventhandler.Event.Result.DENY) interactResult = true;
++
++                EnumActionResult result = EnumActionResult.PASS;
++                if (event.getUseItem() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY)
++                {
++                    result = stack.onItemUseFirst(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
++                    if (result != EnumActionResult.PASS) return result;
++                }
++
++                boolean bypass = player.getHeldItemMainhand().doesSneakBypassUse(worldIn, pos, player) && player.getHeldItemOffhand().doesSneakBypassUse(worldIn, pos, player);
++
++                if (!player.isSneaking() || bypass || event.getUseBlock() == net.minecraftforge.fml.common.eventhandler.Event.Result.ALLOW)
++                {
++                    IBlockState iblockstate = worldIn.getBlockState(pos);
++                    if(event.getUseBlock() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY)
++                    if (iblockstate.getBlock().onBlockActivated(worldIn, pos, iblockstate, player, hand, facing, hitX, hitY, hitZ))
++                    {
++                        result = EnumActionResult.SUCCESS;
++                    }
++                }
++
++                if (stack.isEmpty())
++                {
++                    return EnumActionResult.PASS;
++                }
++                else if (player.getCooldownTracker().hasCooldown(stack.getItem()))
++                {
++                    return EnumActionResult.PASS;
++                }
++                else if (!interactResult)
++                {
++                    if (stack.getItem() instanceof ItemBlock && !player.canUseCommandBlock())
++                    {
++                        Block block = ((ItemBlock)stack.getItem()).getBlock();
++
++                        if (block instanceof BlockCommandBlock || block instanceof BlockStructure)
++                        {
++                            return EnumActionResult.FAIL;
++                        }
++                    }
++
++                    if (this.isCreative())
++                    {
++                        int j = stack.getMetadata();
++                        int i = stack.getCount();
++                        if (result != EnumActionResult.SUCCESS && event.getUseItem() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY
++                                || result == EnumActionResult.SUCCESS && event.getUseItem() == net.minecraftforge.fml.common.eventhandler.Event.Result.ALLOW) {
++                        EnumActionResult enumactionresult = stack.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
++                        stack.setItemDamage(j);
++                        stack.setCount(i);
++                        return enumactionresult;
++                        } else return result;
++                    }
++                    else
++                    {
++                        if (result != EnumActionResult.SUCCESS && event.getUseItem() != net.minecraftforge.fml.common.eventhandler.Event.Result.DENY
++                                || result == EnumActionResult.SUCCESS && event.getUseItem() == net.minecraftforge.fml.common.eventhandler.Event.Result.ALLOW) {
++                            ItemStack copyBeforeUse = stack.copy();
++                            result = stack.onItemUse(player, worldIn, pos, hand, facing, hitX, hitY, hitZ);
++                            if (stack.isEmpty()) net.minecraftforge.event.ForgeEventFactory.onPlayerDestroyItem(player, copyBeforeUse, hand);
++                        } return result;
++                    }
                  }
              }
          }
-@@ -470,5 +513,17 @@
++        return EnumActionResult.FAIL;
+     }
+ 
      public void setWorld(WorldServer serverWorld)
      {
++        clearPendingInteract();
          this.world = serverWorld;
 +    }
 +

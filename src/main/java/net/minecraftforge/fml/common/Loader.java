@@ -589,7 +589,7 @@ public class Loader
             if (mod.getSigningCertificate() == null)
                 FMLLog.log.debug("\t\t{}\t({}\t{})\t{}", mod.getModId(), mod.getName(), mod.getVersion(), mod.getSource().getName());
         }
-        
+
         for (ModContainer mod : getActiveModList())
         {
             if (mod.getMetadata() == null)
@@ -643,6 +643,12 @@ public class Loader
         GameData.fireCreateRegistryEvents();
         ObjectHolderRegistry.INSTANCE.findObjectHolders(discoverer.getASMTable());
         ItemStackHolderInjector.INSTANCE.findHolders(discoverer.getASMTable());
+        if (FMLCommonHandler.instance().getSide() == Side.SERVER
+                && !catserver.server.CatServer.DISABLE_PERMISSION_BRIDGE
+                && catserver.server.CatServer.getConfig().bridgeForgePermissions
+                && net.minecraftforge.server.permission.PermissionAPI.getPermissionHandler() == net.minecraftforge.server.permission.DefaultPermissionHandler.INSTANCE) {
+            net.minecraftforge.server.permission.PermissionAPI.setPermissionHandler(new catserver.server.permission.BukkitForgePermissionHandler());
+        }
         CapabilityManager.INSTANCE.injectCapabilities(discoverer.getASMTable());
         modController.distributeStateMessage(LoaderState.PREINITIALIZATION, discoverer.getASMTable(), canonicalConfigDir);
         GameData.fireRegistryEvents(rl -> !rl.equals(GameData.RECIPES));

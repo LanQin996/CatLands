@@ -1,6 +1,14 @@
 --- before/net/minecraft/block/BlockStem.java
 +++ after/net/minecraft/block/BlockStem.java
-@@ -78,18 +78,19 @@
+@@ -17,6 +17,7 @@
+ import net.minecraft.util.math.MathHelper;
+ import net.minecraft.world.IBlockAccess;
+ import net.minecraft.world.World;
++import org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory;
+ 
+ public class BlockStem extends BlockBush implements IGrowable
+ {
+@@ -78,18 +79,20 @@
      {
          super.updateTick(worldIn, pos, state, rand);
  
@@ -10,7 +18,7 @@
              float f = BlockCrops.getGrowthChance(this, worldIn, pos);
  
 -            if (rand.nextInt((int)(25.0F / f) + 1) == 0)
-+            if(net.minecraftforge.common.ForgeHooks.onCropsGrowPre(worldIn, pos, state, rand.nextInt((int)(25.0F / f) + 1) == 0))
++            if(net.minecraftforge.common.ForgeHooks.onCropsGrowPre(worldIn, pos, state, rand.nextInt((int) ((100.0F / (this == Blocks.PUMPKIN_STEM ? worldIn.spigotConfig.pumpkinModifier : worldIn.spigotConfig.melonModifier)) * (25.0F / f)) + 1) == 0)) // Spigot
              {
                  int i = state.getValue(AGE);
  
@@ -18,12 +26,13 @@
                  {
 -                    state = state.withProperty(AGE, i + 1);
 -                    worldIn.setBlockState(pos, state, 2);
-+                    IBlockState newState = state.withProperty(AGE, i + 1);
-+                    worldIn.setBlockState(pos, newState, 2);
++                    IBlockState newState = state.withProperty(AGE, Integer.valueOf(i + 1));
++                    CraftEventFactory.handleBlockGrowEvent(worldIn, pos.getX(), pos.getY(), pos.getZ(), this, getMetaFromState(newState));
++//                    worldIn.setBlockState(pos, newState, 2);
                  }
                  else
                  {
-@@ -102,14 +103,18 @@
+@@ -102,30 +105,39 @@
                      }
  
                      pos = pos.offset(EnumFacing.Plane.HORIZONTAL.random(rand));
@@ -38,14 +47,26 @@
 +                            || block == Blocks.DIRT
 +                            || block == Blocks.GRASS))
                      {
-                         worldIn.setBlockState(pos, this.crop.getDefaultState());
+-                        worldIn.setBlockState(pos, this.crop.getDefaultState());
++                        CraftEventFactory.handleBlockGrowEvent(worldIn, pos.getX(), pos.getY(), pos.getZ(), this.crop, 0);
++//                        worldIn.setBlockState(pos, this.crop.getDefaultState());
                      }
                  }
 +                net.minecraftforge.common.ForgeHooks.onCropsGrowPost(worldIn, pos, state, worldIn.getBlockState(pos));
              }
          }
      }
-@@ -124,8 +129,11 @@
+ 
+     public void growStem(World worldIn, BlockPos pos, IBlockState state)
+     {
+-        int i = state.getValue(AGE) + MathHelper.getInt(worldIn.rand, 2, 5);
+-        worldIn.setBlockState(pos, state.withProperty(AGE, Math.min(7, i)), 2);
++        int i = ((Integer)state.getValue(AGE)).intValue() + MathHelper.getInt(worldIn.rand, 2, 5);
++        CraftEventFactory.handleBlockGrowEvent(worldIn, pos.getX(), pos.getY(), pos.getZ(), this, Math.min(7, i));
++//        worldIn.setBlockState(pos, state.withProperty(AGE, Integer.valueOf(Math.min(7, i))), 2);
+     }
+ 
+     @Override
      public void dropBlockAsItemWithChance(World worldIn, BlockPos pos, IBlockState state, float chance, int fortune)
      {
          super.dropBlockAsItemWithChance(worldIn, pos, state, chance, fortune);
@@ -58,7 +79,7 @@
          {
              Item item = this.getSeedItem();
  
-@@ -135,9 +143,9 @@
+@@ -135,9 +147,9 @@
  
                  for (int j = 0; j < 3; j++)
                  {

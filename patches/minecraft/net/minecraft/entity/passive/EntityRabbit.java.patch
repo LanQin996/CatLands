@@ -1,6 +1,24 @@
 --- before/net/minecraft/entity/passive/EntityRabbit.java
 +++ after/net/minecraft/entity/passive/EntityRabbit.java
-@@ -592,7 +592,7 @@
+@@ -66,9 +66,14 @@
+     {
+         super(worldIn);
+         this.setSize(0.4F, 0.5F);
+-        this.jumpHelper = new EntityRabbit.RabbitJumpHelper(this);
+-        this.moveHelper = new EntityRabbit.RabbitMoveHelper(this);
+-        this.setMovementSpeed(0.0);
++        this.jumpHelper = new RabbitJumpHelper(this);
++        this.moveHelper = new RabbitMoveHelper(this);
++        this.initializePathFinderGoals(); // CraftBukkit - moved code
++    }
++
++    // CraftBukkit start - code from constructor
++    public void initializePathFinderGoals(){
++        this.setMovementSpeed(0.0D);
+     }
+ 
+     @Override
+@@ -592,7 +597,7 @@
              {
                  if (this.runDelay <= 0)
                  {
@@ -9,3 +27,27 @@
                      {
                          return false;
                      }
+@@ -638,12 +643,22 @@
+ 
+                         if (integer == 0)
+                         {
++                            if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callEntityChangeBlockEvent(this.rabbit, blockpos, Blocks.AIR, 0).isCancelled()) {
++                                return;
++                            }
+                             world.setBlockState(blockpos, Blocks.AIR.getDefaultState(), 2);
+                             world.destroyBlock(blockpos, true);
+                         }
+                         else
+                         {
+-                            world.setBlockState(blockpos, iblockstate.withProperty(BlockCarrot.AGE, integer - 1), 2);
++                            if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callEntityChangeBlockEvent(
++                                    this.rabbit,
++                                    blockpos,
++                                    block, block.getMetaFromState(iblockstate.withProperty(BlockCarrot.AGE, Integer.valueOf(integer.intValue() - 1)))
++                            ).isCancelled()) {
++                                return;
++                            }
++                            world.setBlockState(blockpos, iblockstate.withProperty(BlockCarrot.AGE, Integer.valueOf(integer.intValue() - 1)), 2);
+                             world.playEvent(2001, blockpos, Block.getStateId(iblockstate));
+                         }
+ 

@@ -1,6 +1,229 @@
 --- before/net/minecraft/init/Bootstrap.java
 +++ after/net/minecraft/init/Bootstrap.java
-@@ -310,6 +310,9 @@
+@@ -2,6 +2,7 @@
+ 
+ import com.mojang.authlib.GameProfile;
+ import java.io.PrintStream;
++import java.util.List;
+ import java.util.Random;
+ import net.minecraft.advancements.AdvancementManager;
+ import net.minecraft.block.Block;
+@@ -9,6 +10,7 @@
+ import net.minecraft.block.BlockFire;
+ import net.minecraft.block.BlockLiquid;
+ import net.minecraft.block.BlockPumpkin;
++import net.minecraft.block.BlockSapling;
+ import net.minecraft.block.BlockShulkerBox;
+ import net.minecraft.block.BlockSkull;
+ import net.minecraft.block.BlockTNT;
+@@ -67,6 +69,12 @@
+ import net.minecraftforge.fml.relauncher.SideOnly;
+ import org.apache.logging.log4j.LogManager;
+ import org.apache.logging.log4j.Logger;
++import org.bukkit.Location;
++import org.bukkit.TreeType;
++import org.bukkit.block.BlockState;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack;
++import org.bukkit.event.block.BlockDispenseEvent;
++import org.bukkit.event.world.StructureGrowEvent;
+ 
+ public class Bootstrap
+ {
+@@ -228,19 +236,45 @@
+             @Override
+             public ItemStack dispenseStack(IBlockSource source, ItemStack stack)
+             {
+-                EnumFacing enumfacing = source.getBlockState().getValue(BlockDispenser.FACING);
+-                double d0 = source.getX() + enumfacing.getXOffset();
+-                double d1 = source.getBlockPos().getY() + enumfacing.getYOffset() + 0.2F;
+-                double d2 = source.getZ() + enumfacing.getZOffset();
+-                Entity entity = ItemMonsterPlacer.spawnCreature(source.getWorld(), ItemMonsterPlacer.getNamedIdFrom(stack), d0, d1, d2);
+-
++                EnumFacing enumfacing = (EnumFacing)source.getBlockState().getValue(BlockDispenser.FACING);
++                double d0 = source.getX() + (double)enumfacing.getXOffset();
++                double d1 = (double)((float)(source.getBlockPos().getY() + enumfacing.getYOffset()) + 0.2F);
++                double d2 = source.getZ() + (double)enumfacing.getZOffset();
++//                Entity entity = ItemMonsterPlacer.spawnCreature(source.getWorld(), ItemMonsterPlacer.getNamedIdFrom(stack), d0, d1, d2);
++
++                World world = source.getWorld();
++                ItemStack itemstack1 = stack.splitStack(1);
++                org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(itemstack1);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(d0, d1, d2));
++                world.getServer().getPluginManager().callEvent(event);
++                if (event.isCancelled()) {
++                    stack.grow(1);
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    stack.grow(1);
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
++                itemstack1 = CraftItemStack.asNMSCopy(event.getItem());
++
++                Entity entity = ItemMonsterPlacer.spawnCreature(source.getWorld(), ItemMonsterPlacer.getNamedIdFrom(stack), event.getVelocity().getX(), event.getVelocity().getY(), event.getVelocity().getZ(), org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.DISPENSE_EGG);
+                 if (entity instanceof EntityLivingBase && stack.hasDisplayName())
+                 {
+                     entity.setCustomNameTag(stack.getDisplayName());
+                 }
+ 
+-                ItemMonsterPlacer.applyItemEntityDataToEntity(source.getWorld(), null, stack, entity);
+-                stack.shrink(1);
++                ItemMonsterPlacer.applyItemEntityDataToEntity(source.getWorld(), (net.minecraft.entity.player.EntityPlayer)null, stack, entity);
++//                stack.shrink(1); // Handled during event processing
+                 return stack;
+             }
+         });
+@@ -249,11 +283,37 @@
+             @Override
+             public ItemStack dispenseStack(IBlockSource source, ItemStack stack)
+             {
+-                EnumFacing enumfacing = source.getBlockState().getValue(BlockDispenser.FACING);
+-                double d0 = source.getX() + enumfacing.getXOffset();
+-                double d1 = source.getBlockPos().getY() + 0.2F;
+-                double d2 = source.getZ() + enumfacing.getZOffset();
+-                EntityFireworkRocket entityfireworkrocket = new EntityFireworkRocket(source.getWorld(), d0, d1, d2, stack);
++                EnumFacing enumfacing = (EnumFacing)source.getBlockState().getValue(BlockDispenser.FACING);
++                double d0 = source.getX() + (double)enumfacing.getXOffset();
++                double d1 = (double)((float)source.getBlockPos().getY() + 0.2F);
++                double d2 = source.getZ() + (double)enumfacing.getZOffset();
++//                EntityFireworkRocket entityfireworkrocket = new EntityFireworkRocket(source.getWorld(), d0, d1, d2, stack);
++                World world = source.getWorld();
++                ItemStack itemstack1 = stack.splitStack(1);
++                org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(itemstack1);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(d0, d1, d2));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    stack.grow(1);
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    stack.grow(1);
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
++                itemstack1 = CraftItemStack.asNMSCopy(event.getItem());
++                EntityFireworkRocket entityfireworkrocket = new EntityFireworkRocket(source.getWorld(), event.getVelocity().getX(), event.getVelocity().getY(), event.getVelocity().getZ(), itemstack1);
+                 source.getWorld().spawnEntity(entityfireworkrocket);
+                 stack.shrink(1);
+                 return stack;
+@@ -276,11 +336,37 @@
+                 double d2 = iposition.getZ() + enumfacing.getZOffset() * 0.3F;
+                 World world = source.getWorld();
+                 Random random = world.rand;
+-                double d3 = random.nextGaussian() * 0.05 + enumfacing.getXOffset();
+-                double d4 = random.nextGaussian() * 0.05 + enumfacing.getYOffset();
+-                double d5 = random.nextGaussian() * 0.05 + enumfacing.getZOffset();
+-                world.spawnEntity(new EntitySmallFireball(world, d0, d1, d2, d3, d4, d5));
+-                stack.shrink(1);
++                double d3 = random.nextGaussian() * 0.05D + (double)enumfacing.getXOffset();
++                double d4 = random.nextGaussian() * 0.05D + (double)enumfacing.getYOffset();
++                double d5 = random.nextGaussian() * 0.05D + (double)enumfacing.getZOffset();
++//                world.spawnEntity(new EntitySmallFireball(world, d0, d1, d2, d3, d4, d5));
++                ItemStack itemstack1 = stack.splitStack(1);
++                org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(itemstack1);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(d3, d4, d5));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    stack.grow(1);
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    stack.grow(1);
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
++                EntitySmallFireball fireball = new EntitySmallFireball(world, d0, d1, d2, event.getVelocity().getX(), event.getVelocity().getY(), event.getVelocity().getZ());
++                fireball.projectileSource = new org.bukkit.craftbukkit.v1_12_R1.projectiles.CraftBlockProjectileSource((TileEntityDispenser) source.getBlockTileEntity());
++
++//                stack.shrink(1);
+                 return stack;
+             }
+             @Override
+@@ -301,15 +387,59 @@
+             @Override
+             public ItemStack dispenseStack(IBlockSource source, ItemStack stack)
+             {
+-                ItemBucket itembucket = (ItemBucket)stack.getItem();
++                ItemBucket itembucket = (ItemBucket) stack.getItem();
+                 BlockPos blockpos = source.getBlockPos().offset(source.getBlockState().getValue(BlockDispenser.FACING));
+-                return itembucket.tryPlaceContainedLiquid(null, source.getWorld(), blockpos)
+-                       ? new ItemStack(Items.BUCKET)
+-                       : this.dispenseBehavior.dispense(source, stack);
++//                return itembucket.tryPlaceContainedLiquid((net.minecraft.entity.player.EntityPlayer)null, source.getWorld(), blockpos) ? new ItemStack(Items.BUCKET) : this.dispenseBehavior.dispense(source, stack);
++                World world = source.getWorld();
++                int x = blockpos.getX();
++                int y = blockpos.getY();
++                int z = blockpos.getZ();
++                if (world.isAirBlock(blockpos) || !world.getBlockState(blockpos).getMaterial().isSolid()) {
++                    org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                    CraftItemStack craftItem = CraftItemStack.asCraftMirror(stack);
++
++                    BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(x, y, z));
++                    world.getServer().getPluginManager().callEvent(event);
++
++                    if (event.isCancelled()) {
++                        return stack;
++                    }
++
++                    if (!event.getItem().equals(craftItem)) {
++                        // Chain to handler for new item
++                        ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                        IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                        if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                            idispensebehavior.dispense(source, eventStack);
++                            return stack;
++                        }
++                    }
++
++                    itembucket = (ItemBucket) CraftItemStack.asNMSCopy(event.getItem()).getItem();
++                }
++
++                if (itembucket.tryPlaceContainedLiquid(null, source.getWorld(), blockpos)) {
++                    // CraftBukkit start - Handle stacked buckets
++                    Item item = Items.BUCKET;
++                    stack.shrink(1);
++                    if (stack.isEmpty()) {
++                        stack.setItem(Items.BUCKET);
++                        stack.setCount(1);
++                    } else if (((TileEntityDispenser) source.getBlockTileEntity()).addItemStack(new ItemStack(item)) < 0) {
++                        this.dispenseBehavior.dispense(source, new ItemStack(item));
++                    }
++                    // CraftBukkit end
++                    return stack;
++                } else {
++                    return this.dispenseBehavior.dispense(source, stack);
++                }
+             }
          };
          BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.putObject(Items.LAVA_BUCKET, ibehaviordispenseitem);
          BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.putObject(Items.WATER_BUCKET, ibehaviordispenseitem);
@@ -10,7 +233,242 @@
          BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.putObject(Items.BUCKET, new BehaviorDefaultDispenseItem()
          {
              private final BehaviorDefaultDispenseItem dispenseBehavior = new BehaviorDefaultDispenseItem();
-@@ -557,6 +560,7 @@
+@@ -337,6 +467,26 @@
+                     item = Items.LAVA_BUCKET;
+                 }
+ 
++                org.bukkit.block.Block bukkitBlock = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(stack);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(bukkitBlock, craftItem.clone(), new org.bukkit.util.Vector(blockpos.getX(), blockpos.getY(), blockpos.getZ()));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
+                 world.setBlockToAir(blockpos);
+                 stack.shrink(1);
+ 
+@@ -361,16 +511,37 @@
+             protected ItemStack dispenseStack(IBlockSource source, ItemStack stack)
+             {
+                 World world = source.getWorld();
++
++                org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(stack);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(0, 0, 0));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
+                 this.successful = true;
+                 BlockPos blockpos = source.getBlockPos().offset(source.getBlockState().getValue(BlockDispenser.FACING));
+ 
+                 if (world.isAirBlock(blockpos))
+                 {
+-                    world.setBlockState(blockpos, Blocks.FIRE.getDefaultState());
+-
+-                    if (stack.attemptDamageItem(1, world.rand, null))
+-                    {
+-                        stack.setCount(0);
++                    if (!org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callBlockIgniteEvent(world, blockpos.getX(), blockpos.getY(), blockpos.getZ(), source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ()).isCancelled()) {
++                        world.setBlockState(blockpos, Blocks.FIRE.getDefaultState());
++                        if (stack.attemptDamageItem(1, world.rand, null)) {
++                            stack.setCount(0);
++                        }
+                     }
+                 }
+                 else if (world.getBlockState(blockpos).getBlock() == Blocks.TNT)
+@@ -396,7 +567,28 @@
+                 if (EnumDyeColor.WHITE == EnumDyeColor.byDyeDamage(stack.getMetadata()))
+                 {
+                     World world = source.getWorld();
+-                    BlockPos blockpos = source.getBlockPos().offset(source.getBlockState().getValue(BlockDispenser.FACING));
++                    BlockPos blockpos = source.getBlockPos().offset((EnumFacing)source.getBlockState().getValue(BlockDispenser.FACING));
++                    org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                    CraftItemStack craftItem = CraftItemStack.asCraftMirror(stack);
++
++                    BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(0, 0, 0));
++                    world.getServer().getPluginManager().callEvent(event);
++
++                    if (event.isCancelled()) {
++                        return stack;
++                    }
++
++                    if (!event.getItem().equals(craftItem)) {
++                        // Chain to handler for new item
++                        ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                        IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                        if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                            idispensebehavior.dispense(source, eventStack);
++                            return stack;
++                        }
++                    }
++
++                    world.captureTreeGeneration = true;
+ 
+                     if (ItemDye.applyBonemeal(stack, world, blockpos))
+                     {
+@@ -410,6 +602,27 @@
+                         this.successful = false;
+                     }
+ 
++                    world.captureTreeGeneration = false;
++                    if (world.capturedBlockSnapshots.size() > 0) {
++                        TreeType treeType = BlockSapling.treeType;
++                        BlockSapling.treeType = null;
++                        Location location = new Location(world.getWorld(), blockpos.getX(), blockpos.getY(), blockpos.getZ());
++                        List<BlockState> blockstates = new java.util.ArrayList();
++                        for (net.minecraftforge.common.util.BlockSnapshot snapshot : world.capturedBlockSnapshots) {
++                            blockstates.add(new org.bukkit.craftbukkit.v1_12_R1.block.CraftBlockState(snapshot));
++                        }
++                        world.capturedBlockSnapshots.clear();
++                        StructureGrowEvent structureEvent = null;
++                        if (treeType != null) {
++                            structureEvent = new StructureGrowEvent(location, treeType, false, null, blockstates);
++                            org.bukkit.Bukkit.getPluginManager().callEvent(structureEvent);
++                        }
++                        if (structureEvent == null || !structureEvent.isCancelled()) {
++                            for (org.bukkit.block.BlockState blockstate : blockstates) {
++                                blockstate.update(true);
++                            }
++                        }
++                    }
+                     return stack;
+                 }
+                 else
+@@ -427,22 +640,35 @@
+             protected ItemStack dispenseStack(IBlockSource source, ItemStack stack)
+             {
+                 World world = source.getWorld();
+-                BlockPos blockpos = source.getBlockPos().offset(source.getBlockState().getValue(BlockDispenser.FACING));
+-                EntityTNTPrimed entitytntprimed = new EntityTNTPrimed(
+-                    world, blockpos.getX() + 0.5, blockpos.getY(), blockpos.getZ() + 0.5, null
+-                );
++                BlockPos blockpos = source.getBlockPos().offset((EnumFacing)source.getBlockState().getValue(BlockDispenser.FACING));
++//                EntityTNTPrimed entitytntprimed = new EntityTNTPrimed(world, (double)blockpos.getX() + 0.5D, (double)blockpos.getY(), (double)blockpos.getZ() + 0.5D, (EntityLivingBase)null);
++                ItemStack itemstack1 = stack.splitStack(1);
++                org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(itemstack1);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector((double) blockpos.getX() + 0.5D, (double) blockpos.getY(), (double) blockpos.getZ() + 0.5D));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    stack.grow(1);
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    stack.grow(1);
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
++                EntityTNTPrimed entitytntprimed = new EntityTNTPrimed(world, event.getVelocity().getX(), event.getVelocity().getY(), event.getVelocity().getZ(), null);
+                 world.spawnEntity(entitytntprimed);
+-                world.playSound(
+-                    null,
+-                    entitytntprimed.posX,
+-                    entitytntprimed.posY,
+-                    entitytntprimed.posZ,
+-                    SoundEvents.ENTITY_TNT_PRIMED,
+-                    SoundCategory.BLOCKS,
+-                    1.0F,
+-                    1.0F
+-                );
+-                stack.shrink(1);
++                world.playSound((net.minecraft.entity.player.EntityPlayer)null, entitytntprimed.posX, entitytntprimed.posY, entitytntprimed.posZ, SoundEvents.ENTITY_TNT_PRIMED, SoundCategory.BLOCKS, 1.0F, 1.0F);
++//                stack.shrink(1); // CraftBukkit - handled above
+                 return stack;
+             }
+         }
+@@ -456,6 +682,27 @@
+                 EnumFacing enumfacing = source.getBlockState().getValue(BlockDispenser.FACING);
+                 BlockPos blockpos = source.getBlockPos().offset(enumfacing);
+                 BlockSkull blockskull = Blocks.SKULL;
++
++                org.bukkit.block.Block bukkitBlock = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(stack);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(bukkitBlock, craftItem.clone(), new org.bukkit.util.Vector(blockpos.getX(), blockpos.getY(), blockpos.getZ()));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
+                 this.successful = true;
+ 
+                 if (world.isAirBlock(blockpos) && blockskull.canDispenserPlace(world, blockpos, stack))
+@@ -520,6 +767,27 @@
+                 World world = source.getWorld();
+                 BlockPos blockpos = source.getBlockPos().offset(source.getBlockState().getValue(BlockDispenser.FACING));
+                 BlockPumpkin blockpumpkin = (BlockPumpkin)Blocks.PUMPKIN;
++
++                org.bukkit.block.Block bukkitBlock = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(stack);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(bukkitBlock, craftItem.clone(), new org.bukkit.util.Vector(blockpos.getX(), blockpos.getY(), blockpos.getZ()));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
+                 this.successful = true;
+ 
+                 if (world.isAirBlock(blockpos) && blockpumpkin.canDispenserPlace(world, blockpos))
+@@ -557,6 +825,7 @@
          if (!alreadyRegistered)
          {
              alreadyRegistered = true;
@@ -18,7 +476,7 @@
              redirectOutputToLog();
              SoundEvent.registerSounds();
              Block.registerBlocks();
-@@ -592,6 +596,7 @@
+@@ -592,6 +861,7 @@
                      LOGGER.error("Errors with built-in loot tables");
                  }
              }
@@ -26,3 +484,83 @@
          }
      }
  
+@@ -651,11 +921,37 @@
+                     d3 = 0.0;
+                 }
+ 
+-                EntityBoat entityboat = new EntityBoat(world, d0, d1 + d3, d2);
++//                EntityBoat entityboat = new EntityBoat(world, d0, d1 + d3, d2);
++                ItemStack itemstack1 = stack.splitStack(1);
++                org.bukkit.block.Block block = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(itemstack1);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(block, craftItem.clone(), new org.bukkit.util.Vector(d0, d1 + d3, d2));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    stack.grow(1);
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    stack.grow(1);
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
++                EntityBoat entityboat = new EntityBoat(world, event.getVelocity().getX(), event.getVelocity().getY(), event.getVelocity().getZ());
+                 entityboat.setBoatType(this.boatType);
+                 entityboat.rotationYaw = enumfacing.getHorizontalAngle();
+-                world.spawnEntity(entityboat);
+-                stack.shrink(1);
++                if (!world.spawnEntity(entityboat))
++                    stack.grow(1);
++//                world.spawnEntity(entityboat);
++//                stack.shrink(1); // CraftBukkit - handled during event processing
+                 return stack;
+             }
+ 
+@@ -690,7 +986,28 @@
+                 World world = source.getWorld();
+                 EnumFacing enumfacing = source.getBlockState().getValue(BlockDispenser.FACING);
+                 BlockPos blockpos = source.getBlockPos().offset(enumfacing);
+-                this.successful = world.mayPlace(block, blockpos, false, EnumFacing.DOWN, null);
++
++                org.bukkit.block.Block bukkitBlock = world.getWorld().getBlockAt(source.getBlockPos().getX(), source.getBlockPos().getY(), source.getBlockPos().getZ());
++                CraftItemStack craftItem = CraftItemStack.asCraftMirror(stack);
++
++                BlockDispenseEvent event = new BlockDispenseEvent(bukkitBlock, craftItem.clone(), new org.bukkit.util.Vector(blockpos.getX(), blockpos.getY(), blockpos.getZ()));
++                world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return stack;
++                }
++
++                if (!event.getItem().equals(craftItem)) {
++                    // Chain to handler for new item
++                    ItemStack eventStack = CraftItemStack.asNMSCopy(event.getItem());
++                    IBehaviorDispenseItem idispensebehavior = BlockDispenser.DISPENSE_BEHAVIOR_REGISTRY.getObject(eventStack.getItem());
++                    if (idispensebehavior != IBehaviorDispenseItem.DEFAULT_BEHAVIOR && idispensebehavior != this) {
++                        idispensebehavior.dispense(source, eventStack);
++                        return stack;
++                    }
++                }
++
++                this.successful = world.mayPlace(block, blockpos, false, EnumFacing.DOWN, (Entity)null);
+ 
+                 if (this.successful)
+                 {
+@@ -699,6 +1016,8 @@
+                     world.setBlockState(blockpos, iblockstate);
+                     TileEntity tileentity = world.getTileEntity(blockpos);
+                     ItemStack itemstack = stack.splitStack(1);
++
++                    if (tileentity == null) return stack; // CatServer - fix mojang bug
+ 
+                     if (itemstack.hasTagCompound())
+                     {

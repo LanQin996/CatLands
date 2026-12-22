@@ -1,0 +1,16 @@
+--- before/net/minecraft/item/ItemRecord.java
++++ after/net/minecraft/item/ItemRecord.java
+@@ -56,9 +56,11 @@
+             {
+                 ItemStack itemstack = player.getHeldItem(hand);
+                 ((BlockJukebox)Blocks.JUKEBOX).insertRecord(worldIn, pos, iblockstate, itemstack);
+-                worldIn.playEvent(null, 1010, pos, Item.getIdFromItem(this));
++                org.catlands.bridge.PlacementEffects.afterPlacement(() -> {
++                    worldIn.playEvent(null, 1010, pos, Item.getIdFromItem(this));
++                    player.addStat(StatList.RECORD_PLAYED);
++                });
+                 itemstack.shrink(1);
+-                player.addStat(StatList.RECORD_PLAYED);
+             }
+ 
+             return EnumActionResult.SUCCESS;

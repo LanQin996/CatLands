@@ -1,0 +1,11 @@
+--- before/net/minecraft/block/BlockShulkerBox.java
++++ after/net/minecraft/block/BlockShulkerBox.java
+@@ -43,7 +43,7 @@
+ public class BlockShulkerBox extends BlockContainer
+ {
+     public static final PropertyEnum<EnumFacing> FACING = PropertyDirection.create("facing");
+-    private final EnumDyeColor color;
++    public final EnumDyeColor color;
+ 
+     public BlockShulkerBox(EnumDyeColor colorIn)
+     {

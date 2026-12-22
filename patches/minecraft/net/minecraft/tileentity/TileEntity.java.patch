@@ -1,15 +1,41 @@
 --- before/net/minecraft/tileentity/TileEntity.java
 +++ after/net/minecraft/tileentity/TileEntity.java
-@@ -21,7 +21,7 @@
+@@ -1,6 +1,7 @@
+ package net.minecraft.tileentity;
+ 
+ import javax.annotation.Nullable;
++
+ import net.minecraft.block.Block;
+ import net.minecraft.block.BlockJukebox;
+ import net.minecraft.block.state.IBlockState;
+@@ -20,16 +21,23 @@
+ import net.minecraftforge.fml.relauncher.SideOnly;
  import org.apache.logging.log4j.LogManager;
  import org.apache.logging.log4j.Logger;
- 
+-
 -public abstract class TileEntity
++import org.bukkit.inventory.InventoryHolder;
++import org.spigotmc.CustomTimingsHandler;
++
++import catserver.server.inventory.CatInventoryUtils;
++
 +public abstract class TileEntity implements net.minecraftforge.common.capabilities.ICapabilitySerializable<NBTTagCompound>
  {
++
      private static final Logger LOGGER = LogManager.getLogger();
      private static final RegistryNamespaced < ResourceLocation, Class <? extends TileEntity >> REGISTRY = new RegistryNamespaced<>();
-@@ -60,6 +60,8 @@
+-    protected World world;
++    public World world;
+     protected BlockPos pos = BlockPos.ORIGIN;
+     protected boolean tileEntityInvalid;
+     private int blockMetadata = -1;
+     protected Block blockType;
++    public CustomTimingsHandler tickTimer = org.bukkit.craftbukkit.v1_12_R1.SpigotTimings.getTileEntityTimings(this); // Spigot
++    public boolean skipTick = false;
+ 
+     public static void register(String id, Class <? extends TileEntity > clazz)
+     {
+@@ -60,6 +68,8 @@
      public void readFromNBT(NBTTagCompound compound)
      {
          this.pos = new BlockPos(compound.getInteger("x"), compound.getInteger("y"), compound.getInteger("z"));
@@ -18,7 +44,7 @@
      }
  
      public NBTTagCompound writeToNBT(NBTTagCompound compound)
-@@ -81,6 +83,8 @@
+@@ -81,6 +91,8 @@
              compound.setInteger("x", this.pos.getX());
              compound.setInteger("y", this.pos.getY());
              compound.setInteger("z", this.pos.getZ());
@@ -27,7 +53,7 @@
              return compound;
          }
      }
-@@ -90,19 +94,22 @@
+@@ -90,19 +102,22 @@
      {
          TileEntity tileentity = null;
          String s = compound.getString("id");
@@ -52,7 +78,7 @@
          }
  
          if (tileentity != null)
-@@ -115,6 +122,8 @@
+@@ -115,6 +130,8 @@
              catch (Throwable throwable)
              {
                  LOGGER.error("Failed to load data for block entity {}", s, throwable);
@@ -61,7 +87,7 @@
                  tileentity = null;
              }
          }
-@@ -156,7 +165,6 @@
+@@ -156,7 +173,6 @@
          }
      }
  
@@ -69,7 +95,7 @@
      public double getDistanceSq(double x, double y, double z)
      {
          double d0 = this.pos.getX() + 0.5 - x;
-@@ -249,7 +257,7 @@
+@@ -249,7 +265,7 @@
  
                      try
                      {
@@ -78,12 +104,10 @@
                      }
                      catch (Throwable throwable)
                      {
-@@ -300,6 +308,204 @@
- 
-     public void mirror(Mirror mirrorIn)
+@@ -302,6 +318,204 @@
      {
-+    }
-+
+     }
+ 
 +    // -- BEGIN FORGE PATCHES --
 +    /**
 +     * Called when you receive a TileEntityData packet for the location this
@@ -280,6 +304,19 @@
 +        NBTTagCompound ret = new NBTTagCompound();
 +        this.writeToNBT(ret);
 +        return ret;
-     }
- 
++    }
++
      static
+     {
+         register("furnace", TileEntityFurnace.class);
+@@ -329,5 +543,10 @@
+         register("command_block", TileEntityCommandBlock.class);
+         register("shulker_box", TileEntityShulkerBox.class);
+         register("bed", TileEntityBed.class);
++    }
++
++    @Nullable
++    public InventoryHolder getOwner() {
++        return CatInventoryUtils.getOwner(world, pos); // CatServer - move to CatInventoryUtils
+     }
+ }

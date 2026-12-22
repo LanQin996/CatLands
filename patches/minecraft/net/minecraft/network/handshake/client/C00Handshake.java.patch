@@ -1,14 +1,19 @@
 --- before/net/minecraft/network/handshake/client/C00Handshake.java
 +++ after/net/minecraft/network/handshake/client/C00Handshake.java
-@@ -14,6 +14,7 @@
-     private String ip;
-     private int port;
+@@ -11,9 +11,10 @@
+ public class C00Handshake implements Packet<INetHandlerHandshakeServer>
+ {
+     private int protocolVersion;
+-    private String ip;
+-    private int port;
++    public String ip;
++    public int port;
      private EnumConnectionState requestedState;
 +    private boolean hasFMLMarker = false;
  
      public C00Handshake()
      {
-@@ -28,6 +29,12 @@
+@@ -28,20 +29,30 @@
          this.requestedState = p_i47613_3_;
      }
  
@@ -21,12 +26,15 @@
      @Override
      public void readPacketData(PacketBuffer buf) throws IOException
      {
-@@ -35,13 +42,15 @@
-         this.ip = buf.readString(255);
+         this.protocolVersion = buf.readVarInt();
+-        this.ip = buf.readString(255);
++        this.ip = buf.readString(Short.MAX_VALUE); // Spigot
          this.port = buf.readUnsignedShort();
          this.requestedState = EnumConnectionState.getById(buf.readVarInt());
 +        this.hasFMLMarker = this.ip.contains("\0FML\0");
-+        this.ip = this.ip.split("\0")[0];
++        if (this.hasFMLMarker) {
++            this.ip = this.ip.replace("\0FML\0", "");
++        }else if (this.ip.split("\0").length>2) this.hasFMLMarker = true; //CatServer - Bungee support
      }
  
      @Override
@@ -38,7 +46,7 @@
          buf.writeShort(this.port);
          buf.writeVarInt(this.requestedState.getId());
      }
-@@ -59,5 +68,10 @@
+@@ -59,5 +70,10 @@
      public int getProtocolVersion()
      {
          return this.protocolVersion;

@@ -1,6 +1,36 @@
 --- before/net/minecraft/inventory/ContainerBrewingStand.java
 +++ after/net/minecraft/inventory/ContainerBrewingStand.java
-@@ -205,7 +205,7 @@
+@@ -12,6 +12,8 @@
+ import net.minecraft.potion.PotionUtils;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftInventoryBrewer;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftInventoryView;
+ 
+ public class ContainerBrewingStand extends Container
+ {
+@@ -20,8 +22,12 @@
+     private int prevBrewTime;
+     private int prevFuel;
+ 
++    private CraftInventoryView bukkitEntity = null;
++    private InventoryPlayer player;
++
+     public ContainerBrewingStand(InventoryPlayer playerInventory, IInventory tileBrewingStandIn)
+     {
++        this.player = playerInventory;
+         this.tileBrewingStand = tileBrewingStandIn;
+         this.addSlotToContainer(new ContainerBrewingStand.Potion(tileBrewingStandIn, 0, 56, 51));
+         this.addSlotToContainer(new ContainerBrewingStand.Potion(tileBrewingStandIn, 1, 79, 58));
+@@ -84,6 +90,7 @@
+     @Override
+     public boolean canInteractWith(EntityPlayer playerIn)
+     {
++        if (!this.checkReachable) return true;
+         return this.tileBrewingStand.isUsableByPlayer(playerIn);
+     }
+ 
+@@ -205,7 +212,7 @@
              @Override
              public boolean isItemValid(ItemStack stack)
              {
@@ -9,7 +39,7 @@
              }
  
              @Override
-@@ -241,6 +241,7 @@
+@@ -241,6 +248,7 @@
  
                  if (thePlayer instanceof EntityPlayerMP)
                  {
@@ -17,7 +47,7 @@
                      CriteriaTriggers.BREWED_POTION.trigger((EntityPlayerMP)thePlayer, potiontype);
                  }
  
-@@ -250,8 +251,7 @@
+@@ -250,8 +258,18 @@
  
              public static boolean canHoldPotion(ItemStack stack)
              {
@@ -26,4 +56,15 @@
 +                return net.minecraftforge.common.brewing.BrewingRecipeRegistry.isValidInput(stack);
              }
          }
++
++    @Override
++    public CraftInventoryView getBukkitView() {
++        if (bukkitEntity != null) {
++            return bukkitEntity;
++        }
++
++        CraftInventoryBrewer inventory = new CraftInventoryBrewer(this.tileBrewingStand);
++        bukkitEntity = new CraftInventoryView(this.player.player.getBukkitEntity(), inventory, this);
++        return bukkitEntity;
++    }
  }

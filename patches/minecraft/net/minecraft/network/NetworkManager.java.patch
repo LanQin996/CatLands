@@ -1,6 +1,22 @@
 --- before/net/minecraft/network/NetworkManager.java
 +++ after/net/minecraft/network/NetworkManager.java
-@@ -88,6 +88,11 @@
+@@ -76,8 +76,13 @@
+     private final EnumPacketDirection direction;
+     private final Queue<NetworkManager.InboundHandlerTuplePacketListener> outboundPacketsQueue = Queues.newConcurrentLinkedQueue();
+     private final ReentrantReadWriteLock readWriteLock = new ReentrantReadWriteLock();
+-    private Channel channel;
+-    private SocketAddress socketAddress;
++    public Channel channel; // CatServer - private -> public
++    // Spigot Start // PAIL
++    public SocketAddress socketAddress;
++    public java.util.UUID spoofedUUID;
++    public com.mojang.authlib.properties.Property[] spoofedProfile;
++    // Spigot End
++    public boolean preparing = true; // Spigot
+     private INetHandler packetListener;
+     private ITextComponent terminationReason;
+     private boolean isEncrypted;
+@@ -88,12 +93,18 @@
          this.direction = packetDirection;
      }
  
@@ -12,7 +28,14 @@
      @Override
      public void channelActive(ChannelHandlerContext p_channelActive_1_) throws Exception
      {
-@@ -136,14 +141,13 @@
+         super.channelActive(p_channelActive_1_);
+         this.channel = p_channelActive_1_.channel();
+         this.socketAddress = this.channel.remoteAddress();
++        this.preparing = false; // Spigot
+ 
+         try
+         {
+@@ -136,14 +147,13 @@
          this.closeChannel(textcomponenttranslation);
      }
  
@@ -29,7 +52,7 @@
              }
              catch (ThreadQuickExitException threadquickexitexception)
              {
-@@ -211,7 +215,7 @@
+@@ -211,7 +221,7 @@
          final EnumConnectionState enumconnectionstate = EnumConnectionState.getFromPacket(inPacket);
          final EnumConnectionState enumconnectionstate1 = this.channel.attr(PROTOCOL_ATTRIBUTE_KEY).get();
  
@@ -38,7 +61,7 @@
          {
              LOGGER.debug("Disabled auto read");
              this.channel.config().setAutoRead(false);
-@@ -219,7 +223,7 @@
+@@ -219,7 +229,7 @@
  
          if (this.channel.eventLoop().inEventLoop())
          {
@@ -47,7 +70,7 @@
              {
                  this.setConnectionState(enumconnectionstate);
              }
-@@ -240,7 +244,7 @@
+@@ -240,7 +250,7 @@
                  @Override
                  public void run()
                  {
@@ -56,7 +79,25 @@
                      {
                          NetworkManager.this.setConnectionState(enumconnectionstate);
                      }
-@@ -318,6 +322,7 @@
+@@ -301,11 +311,12 @@
+         return this.socketAddress;
+     }
+ 
+-    public void closeChannel(ITextComponent message)
+-    {
+-        if (this.channel.isOpen())
+-        {
+-            this.channel.close().awaitUninterruptibly();
++    public void closeChannel(ITextComponent message) {
++        this.preparing = false; // Spigot
++        if (this.channel.isOpen()) {
++            // We can't wait as this may be called from an event loop.
++            // this.channel.close().awaitUninterruptibly();
++            this.channel.close();
+             this.terminationReason = message;
+         }
+     }
+@@ -318,6 +329,7 @@
      @SideOnly(Side.CLIENT)
      public static NetworkManager createNetworkManagerAndConnect(InetAddress address, int serverPort, boolean useNativeTransport)
      {
@@ -64,15 +105,36 @@
          final NetworkManager networkmanager = new NetworkManager(EnumPacketDirection.CLIENTBOUND);
          Class <? extends SocketChannel > oclass;
          LazyLoadBase <? extends EventLoopGroup > lazyloadbase;
-@@ -476,6 +481,11 @@
-                 }
+@@ -428,7 +440,7 @@
              }
+             else
+             {
+-                this.channel.pipeline().addBefore("decoder", "decompress", new NettyCompressionDecoder(threshold));
++                this.channel.pipeline().addAfter("splitter", "decompress", new NettyCompressionDecoder(threshold)); // CatServer
+             }
+ 
+             if (this.channel.pipeline().get("compress") instanceof NettyCompressionEncoder)
+@@ -478,6 +490,11 @@
          }
-+    }
-+
+     }
+ 
 +    public Channel channel()
 +    {
 +        return channel;
-     }
- 
++    }
++
      static class InboundHandlerTuplePacketListener
+         {
+             private final Packet<?> packet;
+@@ -489,4 +506,11 @@
+                 this.futureListeners = inFutureListeners;
+             }
+         }
++    // Spigot Start
++    public SocketAddress getRawAddress()
++    {
++        return this.channel.remoteAddress();
++    }
++// Spigot End
++
+ }

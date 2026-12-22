@@ -191,7 +191,7 @@
 +
 +    /**
 +     * Override this method to decide what to do with the NBT data received from getNBTShareTag().
-+     * 
++     *
 +     * @param stack The stack that received NBT
 +     * @param nbt Received NBT, can be null
 +     */
@@ -276,7 +276,7 @@
 +     */
 +    public int getEntityLifespan(ItemStack itemStack, World world)
 +    {
-+        return 6000;
++        return world.spigotConfig.itemDespawnRate; // CatServer - default use Spigot setting
 +    }
 +
 +    /**
@@ -810,8 +810,8 @@
 +    {
 +        return -1;
 +    }
-+    
-+    /** 
++
++    /**
 +     * Returns an enum constant of type {@code HorseArmorType}.
 +     * The returned enum constant will be used to determine the armor value and texture of this item when equipped.
 +     * @param stack the armor stack
@@ -821,12 +821,12 @@
 +    {
 +        return net.minecraft.entity.passive.HorseArmorType.getByItem(stack.getItem());
 +    }
-+    
++
 +    public String getHorseArmorTexture(net.minecraft.entity.EntityLiving wearer, ItemStack stack)
 +    {
 +        return getHorseArmorType(stack).getTextureName();
 +    }
-+    
++
 +    /**
 +     * Called every tick from {@link EntityHorse#onUpdate()} on the item in the armor slot.
 +     * @param world the world the horse is in
@@ -834,11 +834,11 @@
 +     * @param armor the armor itemstack
 +     */
 +    public void onHorseArmorTick(World world, net.minecraft.entity.EntityLiving horse, ItemStack armor) {}
-+    
++
 +    @SideOnly(Side.CLIENT)
 +    @Nullable
 +    private net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer teisr;
-+    
++
 +    /**
 +     * @return This Item's renderer, or the default instance if it does not have one.
 +     */
@@ -847,7 +847,7 @@
 +    {
 +    	return teisr != null ? teisr : net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer.instance;
 +    }
-+    
++
 +    @SideOnly(Side.CLIENT)
 +    public void setTileEntityItemStackRenderer(@Nullable net.minecraft.client.renderer.tileentity.TileEntityItemStackRenderer teisr)
 +    {

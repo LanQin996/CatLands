@@ -1,6 +1,14 @@
 --- before/net/minecraft/item/ItemDye.java
 +++ after/net/minecraft/item/ItemDye.java
-@@ -66,7 +66,7 @@
+@@ -20,6 +20,7 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.event.entity.SheepDyeWoolEvent;
+ 
+ public class ItemDye extends Item
+ {
+@@ -66,7 +67,7 @@
  
              if (enumdyecolor == EnumDyeColor.WHITE)
              {
@@ -9,7 +17,7 @@
                  {
                      if (!worldIn.isRemote)
                      {
-@@ -93,7 +93,7 @@
+@@ -93,7 +94,7 @@
                      if (worldIn.isAirBlock(pos))
                      {
                          IBlockState iblockstate1 = Blocks.COCOA
@@ -18,7 +26,7 @@
                          worldIn.setBlockState(pos, iblockstate1, 10);
  
                          if (!player.capabilities.isCreativeMode)
-@@ -114,8 +114,18 @@
+@@ -114,8 +115,18 @@
  
      public static boolean applyBonemeal(ItemStack stack, World worldIn, BlockPos target)
      {
@@ -37,17 +45,10 @@
          if (iblockstate.getBlock() instanceof IGrowable)
          {
              IGrowable igrowable = (IGrowable)iblockstate.getBlock();
-@@ -160,6 +170,24 @@
-                     EnumParticleTypes.VILLAGER_HAPPY,
-                     pos.getX() + itemRand.nextFloat(),
-                     pos.getY() + itemRand.nextFloat() * iblockstate.getBoundingBox(worldIn, pos).maxY,
-+                    pos.getZ() + itemRand.nextFloat(),
-+                    d0,
-+                    d1,
-+                    d2
-+                );
-+            }
-+        }
+@@ -167,6 +178,24 @@
+                 );
+             }
+         }
 +        else
 +        {
 +            for (int i1 = 0; i1 < amount; ++i1)
@@ -59,6 +60,29 @@
 +                    EnumParticleTypes.VILLAGER_HAPPY,
 +                    pos.getX() + itemRand.nextFloat(),
 +                    pos.getY() + itemRand.nextFloat() * 1.0f,
-                     pos.getZ() + itemRand.nextFloat(),
-                     d0,
-                     d1,
++                    pos.getZ() + itemRand.nextFloat(),
++                    d0,
++                    d1,
++                    d2
++                );
++            }
++        }
+     }
+ 
+     @Override
+@@ -179,6 +208,15 @@
+ 
+             if (!entitysheep.getSheared() && entitysheep.getFleeceColor() != enumdyecolor)
+             {
++                byte bColor = (byte) enumdyecolor.getMetadata();
++                SheepDyeWoolEvent event = new SheepDyeWoolEvent((org.bukkit.entity.Sheep) entitysheep.getBukkitEntity(), org.bukkit.DyeColor.getByWoolData(bColor));
++                entitysheep.world.getServer().getPluginManager().callEvent(event);
++
++                if (event.isCancelled()) {
++                    return false;
++                }
++
++                enumdyecolor = EnumDyeColor.byMetadata(event.getColor().getWoolData());
+                 entitysheep.setFleeceColor(enumdyecolor);
+                 stack.shrink(1);
+             }

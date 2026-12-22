@@ -1,0 +1,18 @@
+--- before/net/minecraft/world/storage/ThreadedFileIOBase.java
++++ after/net/minecraft/world/storage/ThreadedFileIOBase.java
+@@ -46,6 +46,7 @@
+                 this.savedIOCounter++;
+             }
+ 
++            /*
+             try
+             {
+                 Thread.sleep(this.isThreadWaiting ? 0L : 10L);
+@@ -54,6 +55,7 @@
+             {
+                 interruptedexception1.printStackTrace();
+             }
++            */
+         }
+ 
+         if (this.threadedIOQueue.isEmpty())

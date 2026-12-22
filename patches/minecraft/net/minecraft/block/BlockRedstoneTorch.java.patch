@@ -1,6 +1,10 @@
 --- before/net/minecraft/block/BlockRedstoneTorch.java
 +++ after/net/minecraft/block/BlockRedstoneTorch.java
-@@ -21,7 +21,7 @@
+@@ -18,10 +18,11 @@
+ import net.minecraft.world.World;
+ import net.minecraftforge.fml.relauncher.Side;
+ import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.event.block.BlockRedstoneEvent;
  
  public class BlockRedstoneTorch extends BlockTorch
  {
@@ -9,3 +13,73 @@
      private final boolean isOn;
  
      private boolean isBurnedOut(World worldIn, BlockPos pos, boolean turnOff)
+@@ -116,18 +117,36 @@
+         boolean flag = this.shouldBeOff(worldIn, pos, state);
+         List<BlockRedstoneTorch.Toggle> list = toggles.get(worldIn);
+ 
+-        while (list != null && !list.isEmpty() && worldIn.getTotalWorldTime() - list.get(0).time > 60L)
+-        {
+-            list.remove(0);
++        // Paper start
++        if (list != null) {
++            int index = 0;
++            while (index < list.size() && worldIn.getTotalWorldTime() - list.get(index).getTime() > 60L) {
++                index++;
++            }
++            if (index > 0) {
++                list.subList(0, index).clear();
++            }
+         }
++        // Paper end
++
++        org.bukkit.plugin.PluginManager manager = worldIn.getServer().getPluginManager();
++        org.bukkit.block.Block block = worldIn.getWorld().getBlockAt(pos.getX(), pos.getY(), pos.getZ());
++        int oldCurrent = this.isOn ? 15 : 0;
++
++        BlockRedstoneEvent event = new BlockRedstoneEvent(block, oldCurrent, oldCurrent);
+ 
+         if (this.isOn)
+         {
+             if (flag)
+             {
+-                worldIn.setBlockState(
+-                    pos, Blocks.UNLIT_REDSTONE_TORCH.getDefaultState().withProperty(FACING, state.getValue(FACING)), 3
+-                );
++                if (oldCurrent != 0) {
++                    event.setNewCurrent(0);
++                    manager.callEvent(event);
++                    if (event.getNewCurrent() != 0) {
++                        return;
++                    }
++                }
++                worldIn.setBlockState(pos, Blocks.UNLIT_REDSTONE_TORCH.getDefaultState().withProperty(FACING, state.getValue(FACING)), 3);
+ 
+                 if (this.isBurnedOut(worldIn, pos, true))
+                 {
+@@ -154,9 +173,14 @@
+         }
+         else if (!flag && !this.isBurnedOut(worldIn, pos, false))
+         {
+-            worldIn.setBlockState(
+-                pos, Blocks.REDSTONE_TORCH.getDefaultState().withProperty(FACING, state.getValue(FACING)), 3
+-            );
++            if (oldCurrent != 15) {
++                event.setNewCurrent(15);
++                manager.callEvent(event);
++                if (event.getNewCurrent() != 15) {
++                    return;
++                }
++            }
++            worldIn.setBlockState(pos, Blocks.REDSTONE_TORCH.getDefaultState().withProperty(FACING, state.getValue(FACING)), 3);
+         }
+     }
+ 
+@@ -229,7 +253,7 @@
+     static class Toggle
+         {
+             BlockPos pos;
+-            long time;
++            long time; final long getTime() { return this.time; } // Paper - OBFHELPER;
+ 
+             public Toggle(BlockPos pos, long time)
+             {

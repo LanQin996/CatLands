@@ -19,7 +19,17 @@
      }
  
      protected boolean canSustainBush(IBlockState state)
-@@ -75,6 +76,11 @@
+@@ -68,6 +69,9 @@
+     {
+         if (!this.canBlockStay(worldIn, pos, state))
+         {
++            if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.callBlockPhysicsEvent(worldIn, pos).isCancelled()) {
++                return;
++            }
+             this.dropBlockAsItem(worldIn, pos, state, 0);
+             worldIn.setBlockState(pos, Blocks.AIR.getDefaultState(), 3);
+         }
+@@ -75,6 +79,11 @@
  
      public boolean canBlockStay(World worldIn, BlockPos pos, IBlockState state)
      {
@@ -31,7 +41,7 @@
          return this.canSustainBush(worldIn.getBlockState(pos.down()));
      }
  
-@@ -101,6 +107,36 @@
+@@ -101,6 +110,36 @@
      public boolean isFullCube(IBlockState state)
      {
          return false;

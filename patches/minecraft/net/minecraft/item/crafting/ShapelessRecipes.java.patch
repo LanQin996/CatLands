@@ -1,11 +1,16 @@
 --- before/net/minecraft/item/crafting/ShapelessRecipes.java
 +++ after/net/minecraft/item/crafting/ShapelessRecipes.java
-@@ -10,23 +10,25 @@
+@@ -9,24 +9,32 @@
+ import net.minecraft.item.ItemStack;
  import net.minecraft.util.JsonUtils;
  import net.minecraft.util.NonNullList;
++import net.minecraft.util.ResourceLocation;
  import net.minecraft.world.World;
 -import net.minecraftforge.fml.relauncher.Side;
 -import net.minecraftforge.fml.relauncher.SideOnly;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack;
++import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftShapelessRecipe;
++import org.bukkit.inventory.Recipe;
  
 -public class ShapelessRecipes implements IRecipe
 +public class ShapelessRecipes extends net.minecraftforge.registries.IForgeRegistryEntry.Impl<IRecipe> implements IRecipe
@@ -14,6 +19,8 @@
      public final NonNullList<Ingredient> recipeItems;
      private final String group;
 +    private final boolean isSimple;
++
++    public ResourceLocation key;
  
      public ShapelessRecipes(String group, ItemStack output, NonNullList<Ingredient> ingredients)
      {
@@ -30,7 +37,7 @@
      @Override
      public String getGroup()
      {
-@@ -54,10 +56,7 @@
+@@ -54,10 +62,7 @@
          {
              ItemStack itemstack = inv.getStackInSlot(i);
  
@@ -42,7 +49,7 @@
          }
  
          return nonnulllist;
-@@ -66,7 +65,9 @@
+@@ -66,7 +71,9 @@
      @Override
      public boolean matches(InventoryCrafting inv, World worldIn)
      {
@@ -53,7 +60,7 @@
  
          for (int i = 0; i < inv.getHeight(); i++)
          {
-@@ -76,27 +77,22 @@
+@@ -76,27 +83,22 @@
  
                  if (!itemstack.isEmpty())
                  {
@@ -93,7 +100,7 @@
      }
  
      @Override
-@@ -142,7 +138,6 @@
+@@ -142,10 +144,30 @@
          return nonnulllist;
      }
  
@@ -101,3 +108,27 @@
      @Override
      public boolean canFit(int width, int height)
      {
+         return width * height >= this.recipeItems.size();
++    }
++
++    @Override
++    public Recipe toBukkitRecipe() {
++        CraftItemStack result = CraftItemStack.asCraftMirror(this.recipeOutput);
++        CraftShapelessRecipe recipe = new CraftShapelessRecipe(result, this);
++        for (Ingredient list : this.recipeItems) {
++            if (list != null) { // CatServer - get recipe from OreDictionary
++                ItemStack[] matchingStacks = list.getMatchingStacks();
++                if (matchingStacks.length > 0) {
++                    net.minecraft.item.ItemStack stack = matchingStacks[0];
++                    recipe.addIngredient(org.bukkit.craftbukkit.v1_12_R1.util.CraftMagicNumbers.getMaterial(stack.getItem()), (matchingStacks.length) > 1 ? 32767 : stack.getMetadata());
++                }
++            }
++        }
++        return recipe;
++    }
++
++    @Override
++    public void setKey(ResourceLocation key) {
++        this.key = key;
+     }
+ }

@@ -1,23 +1,98 @@
 --- before/net/minecraft/block/BlockLiquid.java
 +++ after/net/minecraft/block/BlockLiquid.java
-@@ -409,14 +409,14 @@
+@@ -265,6 +265,46 @@
+         return (k > l ? k : l) | (i1 > j1 ? i1 : j1) << 16;
+     }
  
-                 if (integer == 0)
-                 {
++    public boolean checkForMixing(World worldIn, BlockPos pos, IBlockState state)
++    {
++        if (this.material == Material.LAVA)
++        {
++            boolean flag = false;
++
++            for (EnumFacing enumfacing : EnumFacing.values())
++            {
++                if (enumfacing != EnumFacing.DOWN && worldIn.getBlockState(pos.offset(enumfacing)).getMaterial() == Material.WATER)
++                {
++                    flag = true;
++                    break;
++                }
++            }
++
++            if (flag)
++            {
++                Integer integer = (Integer)state.getValue(LEVEL);
++
++                if (integer.intValue() == 0)
++                {
++                    if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.handleBlockFormEvent(worldIn, pos, net.minecraftforge.event.ForgeEventFactory.fireFluidPlaceBlockEvent(worldIn, pos, pos, Blocks.OBSIDIAN.getDefaultState()), null)) {
++                        this.triggerMixEffects(worldIn, pos);
++                    }
++                    return true;
++                }
++
++                if (integer.intValue() <= 4)
++                {
++                    if (org.bukkit.craftbukkit.v1_12_R1.event.CraftEventFactory.handleBlockFormEvent(worldIn, pos, net.minecraftforge.event.ForgeEventFactory.fireFluidPlaceBlockEvent(worldIn, pos, pos, Blocks.COBBLESTONE.getDefaultState()), null)) {
++                        this.triggerMixEffects(worldIn, pos);
++                    }
++                    return true;
++                }
++            }
++        }
++
++        return false;
++    }
++
+     @SideOnly(Side.CLIENT)
+     @Override
+     public BlockRenderLayer getRenderLayer()
+@@ -388,44 +428,6 @@
+         this.checkForMixing(worldIn, pos, state);
+     }
+ 
+-    public boolean checkForMixing(World worldIn, BlockPos pos, IBlockState state)
+-    {
+-        if (this.material == Material.LAVA)
+-        {
+-            boolean flag = false;
+-
+-            for (EnumFacing enumfacing : EnumFacing.values())
+-            {
+-                if (enumfacing != EnumFacing.DOWN && worldIn.getBlockState(pos.offset(enumfacing)).getMaterial() == Material.WATER)
+-                {
+-                    flag = true;
+-                    break;
+-                }
+-            }
+-
+-            if (flag)
+-            {
+-                Integer integer = state.getValue(LEVEL);
+-
+-                if (integer == 0)
+-                {
 -                    worldIn.setBlockState(pos, Blocks.OBSIDIAN.getDefaultState());
-+                    worldIn.setBlockState(pos, net.minecraftforge.event.ForgeEventFactory.fireFluidPlaceBlockEvent(worldIn, pos, pos, Blocks.OBSIDIAN.getDefaultState()));
-                     this.triggerMixEffects(worldIn, pos);
-                     return true;
-                 }
- 
-                 if (integer <= 4)
-                 {
+-                    this.triggerMixEffects(worldIn, pos);
+-                    return true;
+-                }
+-
+-                if (integer <= 4)
+-                {
 -                    worldIn.setBlockState(pos, Blocks.COBBLESTONE.getDefaultState());
-+                    worldIn.setBlockState(pos, net.minecraftforge.event.ForgeEventFactory.fireFluidPlaceBlockEvent(worldIn, pos, pos, Blocks.COBBLESTONE.getDefaultState()));
-                     this.triggerMixEffects(worldIn, pos);
-                     return true;
-                 }
-@@ -508,8 +508,39 @@
+-                    this.triggerMixEffects(worldIn, pos);
+-                    return true;
+-                }
+-            }
+-        }
+-
+-        return false;
+-    }
+-
+     protected void triggerMixEffects(World worldIn, BlockPos pos)
+     {
+         double d0 = pos.getX();
+@@ -508,8 +510,39 @@
      }
  
      @Override

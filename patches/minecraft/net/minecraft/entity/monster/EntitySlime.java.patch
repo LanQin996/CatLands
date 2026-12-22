@@ -1,6 +1,23 @@
 --- before/net/minecraft/entity/monster/EntitySlime.java
 +++ after/net/minecraft/entity/monster/EntitySlime.java
-@@ -142,7 +142,7 @@
+@@ -35,6 +35,7 @@
+ import net.minecraft.world.biome.Biome;
+ import net.minecraft.world.chunk.Chunk;
+ import net.minecraft.world.storage.loot.LootTableList;
++import org.bukkit.event.entity.SlimeSplitEvent;
+ 
+ public class EntitySlime extends EntityLiving implements IMob
+ {
+@@ -68,7 +69,7 @@
+         this.dataManager.register(SLIME_SIZE, 1);
+     }
+ 
+-    protected void setSlimeSize(int size, boolean resetHealth)
++    public void setSlimeSize(int size, boolean resetHealth)
+     {
+         this.dataManager.set(SLIME_SIZE, size);
+         this.setSize(0.51000005F * size, 0.51000005F * size);
+@@ -142,7 +143,7 @@
          if (this.onGround && !this.wasOnGround)
          {
              int i = this.getSlimeSize();
@@ -9,7 +26,37 @@
              for (int j = 0; j < i * 8; j++)
              {
                  float f = this.rand.nextFloat() * (float)(Math.PI * 2);
-@@ -323,7 +323,7 @@
+@@ -213,7 +214,17 @@
+         {
+             int j = 2 + this.rand.nextInt(3);
+ 
+-            for (int k = 0; k < j; k++)
++            SlimeSplitEvent event = new SlimeSplitEvent((org.bukkit.entity.Slime) this.getBukkitEntity(), j);
++            this.world.getServer().getPluginManager().callEvent(event);
++
++            if (!event.isCancelled() && event.getCount() > 0) {
++                j = event.getCount();
++            } else {
++                super.setDead();
++                return;
++            }
++
++            for (int k = 0; k < j; ++k)
+             {
+                 float f = (k % 2 - 0.5F) * i / 4.0F;
+                 float f1 = (k / 2 - 0.5F) * i / 4.0F;
+@@ -230,8 +241,8 @@
+                 }
+ 
+                 entityslime.setSlimeSize(i / 2, true);
+-                entityslime.setLocationAndAngles(this.posX + f, this.posY + 0.5, this.posZ + f1, this.rand.nextFloat() * 360.0F, 0.0F);
+-                this.world.spawnEntity(entityslime);
++                entityslime.setLocationAndAngles(this.posX + (double)f, this.posY + 0.5D, this.posZ + (double)f1, this.rand.nextFloat() * 360.0F, 0.0F);
++                this.world.addEntity(entityslime, org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason.SLIME_SPLIT);
+             }
+         }
+ 
+@@ -323,7 +334,7 @@
          BlockPos blockpos = new BlockPos(MathHelper.floor(this.posX), 0, MathHelper.floor(this.posZ));
          Chunk chunk = this.world.getChunk(blockpos);
  
@@ -18,7 +65,16 @@
          {
              return false;
          }
-@@ -375,6 +375,7 @@
+@@ -343,7 +354,7 @@
+                     return super.getCanSpawnHere();
+                 }
+ 
+-                if (this.rand.nextInt(10) == 0 && chunk.getRandomWithSeed(987234911L).nextInt(10) == 0 && this.posY < 40.0)
++                if (this.rand.nextInt(10) == 0 && chunk.getRandomWithSeed(world.spigotConfig.slimeSeed).nextInt(10) == 0 && this.posY < 40.0D)
+                 {
+                     return super.getCanSpawnHere();
+                 }
+@@ -375,6 +386,7 @@
      {
          this.motionY = 0.42F;
          this.isAirBorne = true;
@@ -26,7 +82,7 @@
      }
  
      @Nullable
-@@ -397,6 +398,14 @@
+@@ -397,6 +409,14 @@
      {
          return this.isSmallSlime() ? SoundEvents.ENTITY_SMALL_SLIME_JUMP : SoundEvents.ENTITY_SLIME_JUMP;
      }
