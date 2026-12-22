@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import top.outlands.foundation.boot.ActualClassLoader;
+import top.outlands.foundation.boot.ArchiveSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -40,7 +41,15 @@ class DefaultResourcePackClasspathTest {
                         form(DefaultResourcePack.classpathResource(loader, path)),
                         path);
             }
+        } finally {
+            // Foundation retains its handles past URLClassLoader.close(). The test owns these files.
+            for (URL url : List.of(before, middle, after)) closeTestJar(url);
         }
+    }
+
+    private static void closeTestJar(URL url) throws Exception {
+        var entry = ArchiveSet.classPath().of(Path.of(url.toURI()));
+        if (entry != null) entry.jarFile().close();
     }
 
     @Test
@@ -62,6 +71,8 @@ class DefaultResourcePackClasspathTest {
                     form(DefaultResourcePack.classpathResource(loader, "/assets/own-only.txt")),
                     "what only the loader has comes from the index");
             assertNull(DefaultResourcePack.classpathResource(loader, "/assets/missing.txt"));
+        } finally {
+            closeTestJar(own);
         }
     }
 

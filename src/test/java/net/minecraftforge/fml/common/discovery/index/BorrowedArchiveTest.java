@@ -43,6 +43,7 @@ class BorrowedArchiveTest {
         }
         assertFalse(ArchiveSet.classPath().of(jar) == null, "closing a borrowed handle must not close the class loader's");
         assertEquals("b", new String((byte[]) classPath.read("a/B.class"), StandardCharsets.UTF_8));
+        ArchiveSet.classPath().of(jar).jarFile().close();
     }
 
     @Test
@@ -66,11 +67,12 @@ class BorrowedArchiveTest {
         final java.util.jar.JarFile retained = BorrowedArchive.retained(jar.toFile()).jarFile();
         assertSame(java.util.jar.JarFile.class, retained.getClass());
 
-        final ClassPathIndex classPath = new ClassPathIndex(new java.net.URL[] {jar.toUri().toURL()}, new ArchiveSet());
+        final ClassPathIndex classPath = new ClassPathIndex(new java.net.URL[] {jar.toUri().toURL()});
         assertEquals("b", new String((byte[]) classPath.read("a/B.class"), StandardCharsets.UTF_8),
                 "the jar is still readable after the transformer took it");
         assertSame(ArchiveSet.classPath().of(jar).jarFile(), retained,
                 "and the class path is reading through the very handle the transformer holds");
+        retained.close();
     }
 
     private static Path jar(Path dir, String name) throws IOException {

@@ -369,7 +369,11 @@ public class EventBusTest {
             order.clear();
             listeners.cancel = false;
             Assertions.assertFalse(bus.post(new CancelableEvents.CancelableEvent()), mode);
-            Assertions.assertEquals(List.of("cancel", "skipped", "receives", "lowest"), order, mode);
+            // The two NORMAL handlers have no defined reflection order on the JVM.
+            Assertions.assertEquals(4, order.size(), mode);
+            Assertions.assertEquals("cancel", order.getFirst(), mode);
+            Assertions.assertEquals(Set.of("skipped", "receives"), Set.copyOf(order.subList(1, 3)), mode);
+            Assertions.assertEquals("lowest", order.getLast(), mode);
         });
     }
 

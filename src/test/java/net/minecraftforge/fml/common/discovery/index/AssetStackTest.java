@@ -72,12 +72,15 @@ class AssetStackTest {
         // the same path, written again with different content: the handle still serves the old central directory,
         // which is exactly the case the fingerprint exists to catch
         jar(dir, "pack.zip", "assets/x.png", "two-longer-content");
+        // NTFS can defer timestamp updates while the original ZipFile is open.
+        Files.setLastModifiedTime(pack.toPath(), java.nio.file.attribute.FileTime.fromMillis(1_000_000L));
 
         assertTrue(stack.stale(), "the file behind the layer changed");
         // the handle was opened before the rewrite, so what it answers now is whatever the file system left there:
         // the central directory is the old one while the bytes are the new ones. It must not throw, and a stack that
         // answers stale() is a stack to build again, not to read from.
         assertDoesNotThrow(() -> stack.read("assets/x.png"));
+        stack.close();
     }
 
     @Test
@@ -92,6 +95,7 @@ class AssetStackTest {
         // the class loader's handle was borrowed, so closing the stack left it alone and it still serves bytes
         assertArrayEquals("bytes".getBytes(StandardCharsets.UTF_8), AssetLayer.of(jar).read("assets/x.png"),
                 "the class loader's handle is still usable");
+        top.outlands.foundation.boot.ArchiveSet.classPath().of(jar.toPath()).jarFile().close();
     }
 
     private static File jar(Path dir, String name, String entry, String content) throws IOException {

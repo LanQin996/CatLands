@@ -66,7 +66,9 @@ public class ClasspathJarTest
             URL url = jar.urlFor("/assets/minecraft/textures/block/stone.png");
             Assertions.assertNotNull(url);
 
-            try (InputStream in = url.openStream())
+            var connection = url.openConnection();
+            connection.setUseCaches(false);
+            try (InputStream in = connection.getInputStream())
             {
                 Assertions.assertEquals("pixels", new String(in.readAllBytes(), StandardCharsets.UTF_8));
             }

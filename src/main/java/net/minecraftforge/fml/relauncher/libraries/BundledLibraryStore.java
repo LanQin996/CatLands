@@ -230,11 +230,20 @@ public final class BundledLibraryStore
     {
         try
         {
-            Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+            try
+            {
+                Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE);
+            }
+            catch (AtomicMoveNotSupportedException e)
+            {
+                Files.move(temp, target);
+            }
         }
-        catch (AtomicMoveNotSupportedException e)
+        catch (java.nio.file.AccessDeniedException e)
         {
-            Files.move(temp, target);
+            // Windows can deny replacement of a file a concurrent winner already opened.
+            if (!isComplete(target, size) || Files.mismatch(temp, target) != -1L) throw e;
+            Files.deleteIfExists(temp);
         }
         catch (FileAlreadyExistsException e)
         {
