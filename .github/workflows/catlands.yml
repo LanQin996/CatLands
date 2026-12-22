@@ -1,0 +1,106 @@
+name: CatLands server checks
+
+on:
+  push:
+    branches: [catlands, 'catlands/**']
+  pull_request:
+    branches: [catlands, 'catlands/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catlands-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Java 25 / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          # ForgeDev also runs legacy tools on 8. The last JDK is JAVA_HOME.
+          java-version: |
+            8
+            25
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.13'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+        with:
+          validate-wrappers: true
+          cache-disabled: true
+      - name: Prepare Minecraft sources with the wrapper
+        run: bash ./gradlew --console=plain --stacktrace --max-workers=3 setup
+      - name: Check patches, run tests and build the server and fixtures
+        run: |
+          bash ./gradlew --console=plain --stacktrace --max-workers=3 \
+            :outlands:checkPatches build :outlands:test :outlands:hybridFixtures :outlands:catlandsJar
+      - name: Launch the distribution twice without accepting the EULA
+        run: |
+          python - <<'PY'
+          import hashlib
+          import os
+          import shutil
+          import subprocess
+          import tempfile
+          import zipfile
+          from pathlib import Path
+
+          build = Path('projects/outlands/build')
+          jar, = (build / 'libs').glob('CatLands-1.12.2-*.jar')
+          for fixture in ('mods/CatLandsTestMod', 'plugins/CatLandsTestPlugin', 'plugins/CatLandsNmsTest'):
+              with zipfile.ZipFile(build / 'hybrid-tests' / (fixture + '.jar')) as archive:
+                  if not any(name.endswith('.class') for name in archive.namelist()):
+                      raise SystemExit('Empty fixture: ' + fixture)
+
+          java = Path(os.environ['JAVA_HOME']) / 'bin' / ('java.exe' if os.name == 'nt' else 'java')
+          with tempfile.TemporaryDirectory(prefix='CatLands smoke ', dir=os.environ['RUNNER_TEMP']) as tmp:
+              root = Path(tmp)
+              shutil.copyfile(jar, root / jar.name)
+              with zipfile.ZipFile(jar) as archive:
+                  records = archive.read('catlands/libraries.tsv').decode().splitlines()
+              if not records:
+                  raise SystemExit('Missing runtime classpath')
+              for attempt in (1, 2):
+                  options = ['-Xmx2G', '-Djava.awt.headless=true']
+                  if attempt == 2:
+                      options += ['-Dhttps.proxyHost=127.0.0.1', '-Dhttps.proxyPort=1',
+                                  '-Dhttp.proxyHost=127.0.0.1', '-Dhttp.proxyPort=1']
+                  result = subprocess.run([java, *options, '-jar', jar.name, 'nogui'], cwd=root,
+                                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          text=True, encoding='utf-8', errors='replace', timeout=600)
+                  print(result.stdout)
+                  result.check_returncode()
+                  eula = (root / 'eula.txt').read_text(encoding='latin-1').splitlines()
+                  if [line.strip() for line in eula if line.strip().startswith('eula=')] != ['eula=false']:
+                      raise SystemExit('Server did not leave the EULA unaccepted')
+                  if 'You need to agree to the EULA' not in result.stdout:
+                      raise SystemExit('Minecraft did not stop at the EULA gate')
+                  if attempt == 1 and 'install: wrote ' not in result.stdout:
+                      raise SystemExit('Foundation did not materialize a server overlay')
+                  if attempt == 2 and ('install: reusing ' not in result.stdout or '[CatLands] Preparing ' in result.stdout):
+                      raise SystemExit('Second launch did not reuse the verified cache')
+                  for record in records:
+                      expected, size, name, *sources = record.split('\t')
+                      file = root / 'libraries' / name
+                      with file.open('rb') as stream:
+                          digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+                      if file.stat().st_size != int(size) or digest != expected:
+                          raise SystemExit('Runtime artifact mismatch: ' + name)
+          PY
