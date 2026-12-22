@@ -1,4 +1,50 @@
-# Outlands
+# CatLands · Minecraft 1.12.2 混合服务端
+
+基于 [Outlands v0.14.1](https://github.com/Project-Outlands/Outlands/tree/v0.14.1) 和 Foundation 1.2.0，使用 Forge 14.23.5.2864 兼容层、Bukkit / Spigot API 与 CraftBukkit `v1_12_R1`。服务端使用 **64 位 Java 25**，不要求专用 CatLands 客户端。玩家的客户端和服务端仍需安装相互兼容的 Mod。
+
+## 开服
+
+把单个 CatLands Jar 放入独立空目录，进入该目录执行：
+
+~~~sh
+java -version
+java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
+~~~
+
+1. 确认第一行显示 Java 25。首次运行下载并校验运行库、Mojang 原版服务端，再生成补丁覆盖包。首次退出并生成 `eula.txt` 属正常行为。
+2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)，仅在同意后将文件中的 `eula=false` 改为 `eula=true`，再次执行启动命令。
+3. 先空服启动到 `Done`，用 `stop` 正常关服，再将 Mod 和插件分别放入 `mods/` 和 `plugins/`。不要把测试夹具、上游 installer、universal 或另一个服务端 Jar 放入其中。
+4. 混合设置在 `catlands.yml`，保留 `bukkit.yml`、`spigot.yml`、`server.properties`。`permissions.bridge-forge` 默认开启，已有自定义 Forge 权限处理器时不强制替换。
+
+| 命令 | 用途 |
+| --- | --- |
+| `/catlands version` | 查看服务端、Minecraft、Outlands、Forge、Java 版本 |
+| `/catlands status` | 查看在线人数、世界、FML 组件和插件数；权限 `catlands.command.status` |
+| `/plugins`、`/tps` | 检查插件及运行状态 |
+| `/save-all`、`/stop` | 保存、正常关服；在控制台输入时省略斜杠 |
+
+**迁档前先关服并完整复制整个服务器目录**，包括全部维度、配置、Mod 和插件数据。先在副本验证加载、玩家物品和正常重启，再考虑切换。Alpha 不保证任意核心修改类 Mod、私有 NMS 插件或现有大整合包兼容。
+
+## 开发和构建
+
+使用 JDK 25 和仓库内的 Gradle Wrapper 9.9.4。在 IntelliJ IDEA 中以仓库**根目录**打开，Gradle 分发选择 Wrapper，Gradle JVM 与 Project SDK 均选择 25。不要用本地 Gradle 8.5。Windows 命令如下，Linux 将 `.\gradlew.bat` 换为 `./gradlew`。
+
+~~~bat
+.\gradlew.bat setup
+.\gradlew.bat build :outlands:checkPatches :outlands:catlandsJar :outlands:hybridFixtures
+.\gradlew.bat :outlands:runCatLandsServer
+~~~
+
+- 服主发行物：`projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.1.jar`，版本号来自 `src/main/resources/META-INF/catlands.properties`。日志中的 `0.14.1-local` 是上游加载器的本地构建标识。
+- 开发服工作目录为 `projects/outlands/run/`，可用 `-PcatlandsRunDir=相对仓库根目录的路径` 指定隔离目录。默认 Maven 镜像为 [nexus.jsdu.cn](https://nexus.jsdu.cn/repository/)；故障时本次构建可加 `-PcatlandsMirror=false`。
+- 原版改动先在 `projects/mcpbase/patched/` 编辑，**保存后先执行** `:mcpbase:makePatches`，再执行 `:outlands:checkPatches`。只提交 `patches/minecraft/` 的补丁，不提交反编译树、测试存档、凭证或依赖缓存。更新上游时用独立分支重放补丁并复测发行 Jar。
+- [单 Jar 和下载回退](bootstrap/README.md) · [混合端测试](hybrid-tests/README.md) · [Alpha 实测](hybrid-tests/VALIDATION.md) · [迁档检查](hybrid-tests/migration/README.md) · [协议和存档回归](hybrid-tests/client-check/README.md) · [来源与发布前许可核对](CATLANDS-NOTICES.md)
+
+---
+
+## 以下为 Outlands 上游构建说明
+
+保留原加载器的开发与历史发布说明供维护参考。上游发布坐标、标签和 CI 流程**不是** CatLands 发布步骤。
 
 1.12.2 的模组加载器。构建已从旧的 ForgeGradle 方案搬进本仓库自足实现：MCP 流程（反编译、访问转换、cleanup、
 重命名）、补丁集、loader 源码、二进制补丁、安装器与启动器整合包，全部由本仓库产出。

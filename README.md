@@ -1,4 +1,33 @@
-# Outlands
+# CatLands · Minecraft 1.12.2
+
+**CatLands** is a dedicated hybrid server for Outlands 0.14.1, Forge 14.23.5.2864 and Bukkit/Spigot 1.12.2 plugins. The server runs on **64-bit Java 25**. No custom CatLands client is required. Players need a compatible Forge or Outlands client and the mods required by their server.
+
+[中文使用与构建指南](README-zh.md) · [Bootstrap and cache](bootstrap/README.md) · [Acceptance tests](hybrid-tests/README.md) · [Alpha validation](hybrid-tests/VALIDATION.md) · [Origins and license review](CATLANDS-NOTICES.md)
+
+## Run a server
+
+Place the CatLands distribution Jar in a fresh folder and start it from that folder:
+
+~~~sh
+java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
+~~~
+
+The bootstrap verifies downloads and installs the Minecraft server and libraries on first use. Read the [Minecraft EULA](https://aka.ms/MinecraftEULA); only if you agree, set **eula=true** in the generated file and restart. Put mods in **mods/** and plugins in **plugins/**. Use **catlands version**, **catlands status** and **stop** at the console. This is an alpha: test migrations against a copy of the entire server, never the only copy of a world.
+
+## Build the dedicated distribution
+
+~~~sh
+./gradlew setup
+./gradlew build :outlands:checkPatches :outlands:catlandsJar :outlands:hybridFixtures
+~~~
+
+On Windows use **gradlew.bat**. The runnable distribution is **projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.1.jar**, not the upstream installer or universal loader. Use **:outlands:runCatLandsServer** for a mapped development server. The version in **src/main/resources/META-INF/catlands.properties** is separate from the Outlands version used during the mod handshake.
+
+---
+
+## Upstream reference: Outlands
+
+The following notes document the original loader, including its independent versioning and release automation. They are not CatLands distribution instructions.
 
 A 1.12.2 mod loader. It replaces the old ForgeGradle based build with a self contained one: the MCP pipeline
 (decompile, access transformers, cleanup, rename), the patch set, the loader sources, the binary patches, the
