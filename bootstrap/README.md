@@ -6,7 +6,7 @@
 
 ```sh
 java -version
-java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
+java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.3.jar nogui
 ```
 
 - 运行时不需要 Gradle、源码或启动脚本。服务端根目录是**命令的工作目录**，不是 Jar 文件所在目录。堆大小、`-D` 系统属性、控制台输入和游戏参数都保留在同一 JVM 中；Foundation 可能另起短时补丁进程。
@@ -27,12 +27,21 @@ java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
 
 | 选项 | 作用 |
 | --- | --- |
+| `-Dcatlands.color=auto` | 默认。识别交互控制台、Windows Terminal、IDEA 和部分终端模拟器，未知的无终端管道使用纯文本。 |
+| `-Dcatlands.color=always` | 即使没有交互终端，也输出 ANSI 配色。适合支持 ANSI 的开服面板。 |
+| `-Dcatlands.color=never` | 关闭启动器与服务端控制台主题，适合不支持 ANSI 的面板和文本采集。 |
 | `-Dcatlands.lang=en` | 将 CatLands 新增引导切换到英文，默认中文。不会改变 Mod、插件或上游日志语言。 |
 | `-Dcatlands.logo=false` | 隐藏猫咪图案，保留版本、依赖和状态信息。 |
 | `-Dcatlands.debug=true` | 启动器安装失败时另打印完整堆栈。 |
 | `-Dcatlands.nativeEncoding=true` | 供仍使用系统代码页的旧 Windows 面板使用。默认 Windows 重定向输出为 UTF-8，真实终端保留原编码。 |
 
-设置环境变量 `NO_COLOR` 可关闭启动器的 ANSI 颜色。启动器下载阶段早于 Log4j 初始化，排查下载问题时请保留控制台输出；服务端阶段的引导还可查看 `logs/latest.log`。
+控制台采用 ANSI 16 色，青色标识 CatLands、进度与链接，蓝色标识下载和模组，紫色标识阶段和插件，绿色表示完成，黄色提示协议与重试，红色表示错误。颜色的实际深浅由终端主题决定，文件日志保持纯文本。
+
+颜色优先级：显式 `catlands.color=always/never` → `terminal.ansi=true/false` → `NO_COLOR` → `FORCE_COLOR` → 终端自动判断。在 Windows 的传统控制台中，引导器仅临时开启输出颜色，键盘输入仍由服务端 JLine 独占。面板若过滤 ANSI，需在面板中开启 ANSI 支持。
+
+示例：`java -Dcatlands.color=always -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.3.jar nogui`。开发时可用 `gradlew.bat -Dcatlands.color=always :outlands:runCatLandsServer`。
+
+启动器下载阶段早于 Log4j 初始化，排查下载问题时请保留控制台输出；服务端阶段的引导还可查看 `logs/latest.log`。
 
 ## 缓存和完整性
 
@@ -50,7 +59,7 @@ java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
 ./gradlew :outlands:test --tests 'org.catlands.bootstrap.*'
 ```
 
-产物位于 `projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.2.jar`。外层只含启动器类、Manifest、依赖清单与 `catlands/outlands.jar`。内层是 Outlands 正式构建输出的 loader 与二进制补丁，不是原版 Minecraft 或已安装服务器。构建会拒绝打入原版类、源码、资源和额外嵌套 Jar。
+产物位于 `projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.3.jar`。外层只含启动器类、Manifest、依赖清单与 `catlands/outlands.jar`。内层是 Outlands 正式构建输出的 loader 与二进制补丁，不是原版 Minecraft 或已安装服务器。构建会拒绝打入原版类、源码、资源和额外嵌套 Jar。
 
 默认 Maven 入口为 [https://nexus.jsdu.cn/repository/](https://nexus.jsdu.cn/repository/)，配置见 [repositories.gradle](repositories.gradle)。Gradle 依赖、插件实现和单 Jar 清单优先使用该镜像。仅含 POM 的插件标记交给原插件仓库，以免镜像对不存在的标记 Jar 返回 502。Minecraft 原版仍从 Mojang 获取，Gradle Wrapper 和远程发布地址不变。
 

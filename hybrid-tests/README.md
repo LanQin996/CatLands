@@ -44,7 +44,7 @@ Linux 使用 `./gradlew`。第二条可选，按 Modrinth 原始 SHA-512 校验 
 .\gradlew.bat :outlands:checkHybridCompatibility -PrequireInteractions=true -PrequireStop=true
 ```
 
-正式包用 `java -Dcatlands.fixture.interactions=true -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui`。`-D` 决定是否在服务器内执行，`-P` 只决定日志中是否必须出现全部七项结果。探针只在主线程第 5 Tick 的同步调用中临时注册 Bukkit 监听器。TestMod 创建 Forge FakePlayer 和未加入世界的测试猪，实际调用破坏、放置、攻击路径；TestPlugin 验证三种事件各触发一次并取消，TestMod 复核世界方块、手中数量和生命值，在 `finally` 恢复现场。该项不能代替真实客户端的登录和客户端预测回滚验收。
+正式包用 `java -Dcatlands.fixture.interactions=true -jar CatLands-1.12.2-1.0.0-alpha.3.jar nogui`。`-D` 决定是否在服务器内执行，`-P` 只决定日志中是否必须出现全部七项结果。探针只在主线程第 5 Tick 的同步调用中临时注册 Bukkit 监听器。TestMod 创建 Forge FakePlayer 和未加入世界的测试猪，实际调用破坏、放置、攻击路径；TestPlugin 验证三种事件各触发一次并取消，TestMod 复核世界方块、手中数量和生命值，在 `finally` 恢复现场。该项不能代替真实客户端的登录和客户端预测回滚验收。
 
 ### 可选注册表和事务回归（仅 mixed）
 
@@ -58,7 +58,7 @@ Linux 使用 `./gradlew`。第二条可选，按 Modrinth 原始 SHA-512 校验 
 例如先放入三件夹具和 BOP，在独立测试目录中启动，完成后正常 `stop`，最后回到仓库根目录校验：
 
 ```bat
-java -Dcatlands.fixture.registry=true -Dcatlands.fixture.regressions=true -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
+java -Dcatlands.fixture.registry=true -Dcatlands.fixture.regressions=true -jar CatLands-1.12.2-1.0.0-alpha.3.jar nogui
 .\gradlew.bat :outlands:checkHybridCompatibility -PhybridLog=E:/test/catlands/logs/latest.log -PrequireRegistryChecks=true -PrequireRegressionChecks=true -PrequireStop=true
 ```
 
@@ -71,8 +71,8 @@ java -Dcatlands.fixture.registry=true -Dcatlands.fixture.regressions=true -jar C
 使用 TestMod 和全新测试世界。首次启动在 0、-1、1、72 四个维度写入独立标记；等到服务器就绪后输入 `stop`。**先保存或验收本轮日志，再用同一存档重启**。次轮检查每个世界的能力只挂载一次，且读回的是从磁盘恢复的原值。
 
 ```bat
-java -Dcatlands.fixture.capabilities=true -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
-java -Dcatlands.fixture.capabilities=true -Dcatlands.fixture.restoreCapabilities=true -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
+java -Dcatlands.fixture.capabilities=true -jar CatLands-1.12.2-1.0.0-alpha.3.jar nogui
+java -Dcatlands.fixture.capabilities=true -Dcatlands.fixture.restoreCapabilities=true -jar CatLands-1.12.2-1.0.0-alpha.3.jar nogui
 ```
 
 按实际组合给 `checkHybridCompatibility` 指定 `-PhybridScenario=mod` 或 `mixed`。首轮加 `-PrequireCapabilities=true`，次轮加 `-PrequireRestoredCapabilities=true`，两者都要求完整的关服保存记录。
