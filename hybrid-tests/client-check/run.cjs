@@ -62,6 +62,7 @@ const summary = {
   overlay,
   hash,
   clients: [],
+  permissions: [],
   dimensions: [],
   commands: [],
   artifacts: {},
@@ -244,18 +245,24 @@ async function shutdown() {
   )
 }
 async function lp(node, value) {
+  const action = value == null ? 'unset' : 'set'
   const command =
     'lp user ' +
     nick +
     ' permission ' +
-    (value == null ? 'unset ' : 'set ') +
-    'catlandstest.' +
+    action +
+    ' catlandstest.' +
     node +
     (value == null ? '' : ' ' + value)
   const mark = server.send(command)
-  await server.expect(
-    value == null ? 'Unset catlandstest.' + node : 'Set catlandstest.' + node + ' to ' + value,
-    mark
+  // LuckPerms can briefly emit the untranslated success key while refreshing its translations.
+  const ack = /\[LP\] ([^\r\n]+)\r?\n/
+  const reply = (await server.expect(ack, mark)).match(ack)[1]
+  const expected = value == null ? 'Unset catlandstest.' + node : 'Set catlandstest.' + node + ' to ' + value
+  assert(
+    reply.startsWith(expected + ' for ' + nick.toLowerCase() + ' ') ||
+      reply === 'luckperms.command.generic.permission.' + action + '.',
+    'Unexpected LuckPerms reply: ' + reply
   )
   await delay(320)
 }
@@ -263,6 +270,18 @@ async function playerPass(line, id) {
   const pos = server.text.length
   client.send(line)
   await server.expect('CLTEST PASS player.' + id, pos)
+}
+async function checkPermission(value) {
+  await lp('use', value)
+  const action = value ? 'allow' : 'deny'
+  const mark = client.text.length
+  await playerPass('/clperm ' + action, 'permission.' + action)
+  // The client log contains a JSON-encoded Minecraft chat component string.
+  const chat = / chat (".*catlandstest[.]use.*")\r?\n/
+  const component = JSON.parse(JSON.parse((await client.expect(chat, mark)).match(chat)[1]))
+  const message = [component.text, ...(component.extra || []).map((part) => part.text)].join('')
+  assert.equal(message, 'catlandstest.use: Forge=' + value + ', Bukkit=' + value)
+  summary.permissions.push({ action, message })
 }
 async function teleport(y) {
   const mark = client.text.length
@@ -273,10 +292,8 @@ async function teleport(y) {
 async function exercise() {
   await lp('control', true)
   await lp('item', true)
-  await lp('use', true)
-  await playerPass('/clperm allow', 'permission.allow')
-  await lp('use', false)
-  await playerPass('/clperm deny', 'permission.deny')
+  await checkPermission(true)
+  await checkPermission(false)
   await teleport(4)
   const base = client.text.length
   server.send('minecraft:setblock 0 4 2 minecraft:stone')
