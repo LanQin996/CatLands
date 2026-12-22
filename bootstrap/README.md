@@ -6,12 +6,32 @@
 
 ```sh
 java -version
-java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
+java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
 ```
 
 - 运行时不需要 Gradle、源码或启动脚本。服务端根目录是**命令的工作目录**，不是 Jar 文件所在目录。堆大小、`-D` 系统属性、控制台输入和游戏参数都保留在同一 JVM 中；Foundation 可能另起短时补丁进程。
 - 首次联网下载缺少的运行库和 Mojang 1.12.2 原版服务端，提取内置 Outlands loader，然后由 Foundation 生成服务端补丁覆盖包。原版服务端、依赖和补丁产物保存在 `libraries/` 下。
 - 若 Minecraft 生成 `eula.txt` 后退出，请阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。只有在你同意后才把该文件中的 `eula=false` 改为 `eula=true`，再运行相同命令。启动器不会代为同意。
+
+## 控制台引导
+
+启动流程参考了 [Youer 的分阶段引导](https://github.com/MohistMC/Youer/tree/3b807bbed856f28dddf70277f85bca246c0c2c81/youerlauncher)。CatLands 使用自己的启动器和猫咪标识，协议仍由服主在文件中确认，不要求面板提供交互式输入。
+
+- **检查 → 安装 → 启动**：开屏展示版本、Java、系统、最大堆和工作目录。启动器先校验本地 SHA-256，再给出要下载的项数和体积。首次安装、缺失、损坏或升级时，实际请求的 HTTPS 地址位于每一行末尾，可直接复制。内置 loader 标记为“解包”，不发网络请求。
+- **下载序号和实际进度不同**：5 个任务可以同时下载。[下载 4/93] 表示第 4 个文件开始请求；同一个文件切换备用源时序号不变，另列尝试次数。进度条只计入校验通过并写入完成的文件（含解包）。如果网络慢，会报告当前文件接收的字节数。缓存全部可用时没有下载列表。
+- **遇到问题**：下载失败可检查该行链接、网络和目录写入权限后重试。若手动补齐文件，请使用错误提示中的目标路径，重启时仍会校验。首次生成协议文件后服务端会退出，不等控制台输入。端口绑定失败会提示要检查的地址和配置文件位置。
+- **真正就绪**：模组、插件与世界按实际初始化阶段输出。FML 完成启动并放行登录后，显示监听地址、总耗时、世界数、FML 组件数（含内置）和已启用插件数。星号是监听所有本机地址，不是玩家要填写的公网地址。
+
+可选参数写在 `-jar` **前面**，只影响本次进程：
+
+| 选项 | 作用 |
+| --- | --- |
+| `-Dcatlands.lang=en` | 将 CatLands 新增引导切换到英文，默认中文。不会改变 Mod、插件或上游日志语言。 |
+| `-Dcatlands.logo=false` | 隐藏猫咪图案，保留版本、依赖和状态信息。 |
+| `-Dcatlands.debug=true` | 启动器安装失败时另打印完整堆栈。 |
+| `-Dcatlands.nativeEncoding=true` | 供仍使用系统代码页的旧 Windows 面板使用。默认 Windows 重定向输出为 UTF-8，真实终端保留原编码。 |
+
+设置环境变量 `NO_COLOR` 可关闭启动器的 ANSI 颜色。启动器下载阶段早于 Log4j 初始化，排查下载问题时请保留控制台输出；服务端阶段的引导还可查看 `logs/latest.log`。
 
 ## 缓存和完整性
 
@@ -29,7 +49,7 @@ java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
 ./gradlew :outlands:test --tests 'org.catlands.bootstrap.*'
 ```
 
-产物位于 `projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.1.jar`。外层只含启动器类、Manifest、依赖清单与 `catlands/outlands.jar`。内层是 Outlands 正式构建输出的 loader 与二进制补丁，不是原版 Minecraft 或已安装服务器。构建会拒绝打入原版类、源码、资源和额外嵌套 Jar。
+产物位于 `projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.2.jar`。外层只含启动器类、Manifest、依赖清单与 `catlands/outlands.jar`。内层是 Outlands 正式构建输出的 loader 与二进制补丁，不是原版 Minecraft 或已安装服务器。构建会拒绝打入原版类、源码、资源和额外嵌套 Jar。
 
 默认 Maven 入口为 [https://nexus.jsdu.cn/repository/](https://nexus.jsdu.cn/repository/)，配置见 [repositories.gradle](repositories.gradle)。Gradle 依赖、插件实现和单 Jar 清单优先使用该镜像。仅含 POM 的插件标记交给原插件仓库，以免镜像对不存在的标记 Jar 返回 502。Minecraft 原版仍从 Mojang 获取，Gradle Wrapper 和远程发布地址不变。
 
@@ -44,6 +64,6 @@ java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
 ## 验证方法
 
 1. 在空目录中仅放入发行 Jar，首次启动检查下载、Foundation 补丁日志和 Minecraft 的 EULA 提示。
-2. 保留缓存，断开下载源后再次启动，确认没有 `Preparing` 下载行并出现 `install: reusing`。若用户已同意 EULA 并启动了世界，用控制台 `stop` 关服。
+2. 保留缓存，断开下载源后再次启动，确认出现缓存校验汇总、无下载链接并出现 `install: reusing`。若用户已同意 EULA 并启动了世界，用控制台 `stop` 关服。
 3. 在**临时测试副本**里改变一份依赖的单个字节但不改变文件大小。联网重启应只重取该依赖，恢复清单中的 SHA-256；无可用后备源时应报错退出而非加载损坏文件。
 4. 使用 `jar tf` 查看外层目录。测试覆盖首次安装、顺序与缓存、错误内容切换后备源、失败不覆盖旧文件以及越界路径拒绝。

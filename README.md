@@ -9,10 +9,12 @@
 Place the CatLands distribution Jar in a fresh folder and start it from that folder:
 
 ~~~sh
-java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
+java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
 ~~~
 
 The bootstrap verifies downloads and installs the Minecraft server and libraries on first use. Read the [Minecraft EULA](https://aka.ms/MinecraftEULA); only if you agree, set **eula=true** in the generated file and restart. Put mods in **mods/** and plugins in **plugins/**. Use **catlands version**, **catlands status** and **stop** at the console. This is an alpha: test migrations against a copy of the entire server, never the only copy of a world.
+
+The launcher shows file sizes, the actual HTTPS download URLs and verified progress on a cold start. A warm start prints just a cache summary. CatLands guidance defaults to Simplified Chinese; put **-Dcatlands.lang=en** before **-jar** to use English, or **-Dcatlands.logo=false** to hide the ASCII banner. Wait for **[Ready]** or **[就绪]** before connecting.
 
 ## Build the dedicated distribution
 
@@ -21,7 +23,7 @@ The bootstrap verifies downloads and installs the Minecraft server and libraries
 ./gradlew build :outlands:checkPatches :outlands:catlandsJar :outlands:hybridFixtures
 ~~~
 
-On Windows use **gradlew.bat**. The runnable distribution is **projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.1.jar**, not the upstream installer or universal loader. Use **:outlands:runCatLandsServer** for a mapped development server. The version in **src/main/resources/META-INF/catlands.properties** is separate from the Outlands version used during the mod handshake.
+On Windows use **gradlew.bat**. The runnable distribution is **projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.2.jar**, not the upstream installer or universal loader. Use **:outlands:runCatLandsServer** for a mapped development server. The version in **src/main/resources/META-INF/catlands.properties** is separate from the Outlands version used during the mod handshake.
 
 ---
 

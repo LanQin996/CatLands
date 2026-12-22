@@ -4,11 +4,13 @@
 
 ## 开服
 
+**alpha.2** 新增开服引导。第一次启动会逐项显示实际下载链接和进度；已有的运行库只校验、不重复下载。等待控制台出现 **[就绪] 已开放玩家连接** 后再进服。启动参数和故障处理见[控制台说明](bootstrap/README.md#控制台引导)。升级时请先正常关服并备份，只替换启动 Jar，保留原有的 `libraries/`、世界、模组、插件和配置。
+
 把单个 CatLands Jar 放入独立空目录，进入该目录执行：
 
 ~~~sh
 java -version
-java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
+java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.2.jar nogui
 ~~~
 
 1. 确认第一行显示 Java 25。首次运行下载并校验运行库、Mojang 原版服务端，再生成补丁覆盖包。首次退出并生成 `eula.txt` 属正常行为。
@@ -35,10 +37,10 @@ java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
 .\gradlew.bat :outlands:runCatLandsServer
 ~~~
 
-- 服主发行物：`projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.1.jar`，版本号来自 `src/main/resources/META-INF/catlands.properties`。日志中的 `0.14.1-local` 是上游加载器的本地构建标识。
+- 服主发行物：`projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.2.jar`，版本号来自 `src/main/resources/META-INF/catlands.properties`。日志中的 `0.14.1-local` 是上游加载器的本地构建标识。
 - 开发服工作目录为 `projects/outlands/run/`，可用 `-PcatlandsRunDir=相对仓库根目录的路径` 指定隔离目录。默认 Maven 镜像为 [nexus.jsdu.cn](https://nexus.jsdu.cn/repository/)；故障时本次构建可加 `-PcatlandsMirror=false`。
 - 原版改动先在 `projects/mcpbase/patched/` 编辑，**保存后先执行** `:mcpbase:makePatches`，再执行 `:outlands:checkPatches`。只提交 `patches/minecraft/` 的补丁，不提交反编译树、测试存档、凭证或依赖缓存。更新上游时用独立分支重放补丁并复测发行 Jar。
-- [单 Jar 和下载回退](bootstrap/README.md) · [混合端测试](hybrid-tests/README.md) · [Alpha 实测](hybrid-tests/VALIDATION.md) · [迁档检查](hybrid-tests/migration/README.md) · [协议和存档回归](hybrid-tests/client-check/README.md) · [来源与发布前许可核对](CATLANDS-NOTICES.md)
+- [单 Jar 和下载回退](bootstrap/README.md) · [混合端测试](hybrid-tests/README.md) · [alpha.1 历史实测](hybrid-tests/VALIDATION.md) · [迁档检查](hybrid-tests/migration/README.md) · [协议和存档回归](hybrid-tests/client-check/README.md) · [来源与发布前许可核对](CATLANDS-NOTICES.md)
 
 ---
 
