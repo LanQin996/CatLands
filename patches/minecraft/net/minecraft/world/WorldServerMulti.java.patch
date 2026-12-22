@@ -1,6 +1,11 @@
 --- before/net/minecraft/world/WorldServerMulti.java
 +++ after/net/minecraft/world/WorldServerMulti.java
-@@ -7,16 +7,59 @@
+@@ -2,21 +2,30 @@
+ 
+ import net.minecraft.profiler.Profiler;
+ import net.minecraft.server.MinecraftServer;
+-import net.minecraft.village.VillageCollection;
+ import net.minecraft.world.border.IBorderListener;
  import net.minecraft.world.border.WorldBorder;
  import net.minecraft.world.storage.DerivedWorldInfo;
  import net.minecraft.world.storage.ISaveHandler;
@@ -16,40 +21,7 @@
 +    {
 +        super(server, saveHandlerIn, worldData, dimensionId, profilerIn, env, gen);
 +        this.delegate = delegate;
-+        /* CraftBukkit start
-+        this.borderListener = new IBorderListener()
-+        {
-+            public void onSizeChanged(WorldBorder border, double newSize)
-+            {
-+                WorldServerMulti.this.getWorldBorder().setTransition(newSize);
-+            }
-+            public void onTransitionStarted(WorldBorder border, double oldSize, double newSize, long time)
-+            {
-+                WorldServerMulti.this.getWorldBorder().setTransition(oldSize, newSize, time);
-+            }
-+            public void onCenterChanged(WorldBorder border, double x, double z)
-+            {
-+                WorldServerMulti.this.getWorldBorder().setCenter(x, z);
-+            }
-+            public void onWarningTimeChanged(WorldBorder border, int newTime)
-+            {
-+                WorldServerMulti.this.getWorldBorder().setWarningTime(newTime);
-+            }
-+            public void onWarningDistanceChanged(WorldBorder border, int newDistance)
-+            {
-+                WorldServerMulti.this.getWorldBorder().setWarningDistance(newDistance);
-+            }
-+            public void onDamageAmountChanged(WorldBorder border, double newAmount)
-+            {
-+                WorldServerMulti.this.getWorldBorder().setDamageAmount(newAmount);
-+            }
-+            public void onDamageBufferChanged(WorldBorder border, double newSize)
-+            {
-+                WorldServerMulti.this.getWorldBorder().setDamageBuffer(newSize);
-+            }
-+        };
-+        this.delegate.getWorldBorder().addListener(this.borderListener);
-+        // CraftBukkit end */
++        // Bukkit worlds own their border; only the legacy constructor installs a listener.
 +    }
  
      public WorldServerMulti(MinecraftServer server, ISaveHandler saveHandlerIn, int dimensionId, WorldServer delegate, Profiler profilerIn)
@@ -61,7 +33,7 @@
          {
              @Override
              public void onSizeChanged(WorldBorder border, double newSize)
-@@ -53,13 +96,19 @@
+@@ -53,36 +62,35 @@
              {
                  WorldServerMulti.this.getWorldBorder().setDamageBuffer(newSize);
              }
@@ -70,50 +42,49 @@
 +        this.delegate.getWorldBorder().addListener(this.borderListener);
      }
  
--    @Override
-+    /* we handle all saving including perWorldStorage in WorldServer.saveLevel. This needs to be disabled since we follow
-+    // bukkit's world saving methods by using a seperate save handler for each world. Each world folder needs to generate a corresponding
-+    // level.dat for plugins that require it such as MultiWorld.
-+    /*
+     @Override
      protected void saveLevel() throws MinecraftException
      {
-+        this.perWorldStorage.saveAllData();
++        if (this.worldInfo instanceof DerivedWorldInfo) {
++            // Legacy Forge child: level.dat belongs to the delegate, not this dimension.
++            this.perWorldStorage.saveAllData();
++        } else {
++            super.saveLevel();
++        }
      }
-+    */
  
      @Override
      public World init()
-@@ -69,12 +118,12 @@
-         this.lootTable = this.delegate.getLootTableManager();
-         this.advancementManager = this.delegate.getAdvancementManager();
-         String s = VillageCollection.fileNameForProvider(this.provider);
+     {
++        // WorldServer initializes the per-dimension village data and attaches Forge capabilities.
++        // Calling initCapabilities twice consumes the saved NBT on a dispatcher we then discard.
+         this.mapStorage = this.delegate.getMapStorage();
+-        this.worldScoreboard = this.delegate.getScoreboard();
+-        this.lootTable = this.delegate.getLootTableManager();
+-        this.advancementManager = this.delegate.getAdvancementManager();
+-        String s = VillageCollection.fileNameForProvider(this.provider);
 -        VillageCollection villagecollection = (VillageCollection)this.mapStorage.getOrLoadData(VillageCollection.class, s);
-+        VillageCollection villagecollection = (VillageCollection)this.perWorldStorage.getOrLoadData(VillageCollection.class, s);
- 
-         if (villagecollection == null)
-         {
-             this.villageCollection = new VillageCollection(this);
+-
+-        if (villagecollection == null)
+-        {
+-            this.villageCollection = new VillageCollection(this);
 -            this.mapStorage.setData(s, this.villageCollection);
-+            this.perWorldStorage.setData(s, this.villageCollection);
-         }
-         else
-         {
-@@ -82,7 +131,17 @@
-             this.villageCollection.setWorldsForAll(this);
-         }
- 
+-        }
+-        else
+-        {
+-            this.villageCollection = villagecollection;
+-            this.villageCollection.setWorldsForAll(this);
+-        }
+-
 -        return this;
-+        this.initCapabilities();
-+        // return this;
-+        return super.init(); // CraftBukkit
++        return super.init();
 +    }
-+
 +
 +    @Override
 +    public void flush()
 +    {
 +        super.flush();
-+        this.delegate.getWorldBorder().removeListener(this.borderListener); // Unlink ourselves, to prevent world leak.
++        if (this.borderListener != null) this.delegate.getWorldBorder().removeListener(this.borderListener);
      }
  
      public void saveAdditionalData()

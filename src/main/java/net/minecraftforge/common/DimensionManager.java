@@ -90,6 +90,7 @@ public class DimensionManager
     private static final Int2ObjectMap<Dimension> dimensions = Int2ObjectMaps.synchronize(new Int2ObjectLinkedOpenHashMap<>());
     private static final IntSet keepLoaded = IntSets.synchronize(new IntOpenHashSet());
     private static final IntSet unloadQueue = IntSets.synchronize(new IntLinkedOpenHashSet());
+    private static final IntSet loadingDimensions = IntSets.synchronize(new IntOpenHashSet());
     private static final IntSet usedIds = new IntOpenHashSet();
     private static final ConcurrentMap<World, World> weakWorldMap = new MapMaker().weakKeys().weakValues().makeMap();
     private static final Multiset<Integer> leakedWorlds = HashMultiset.create();
@@ -165,6 +166,7 @@ public class DimensionManager
         {
             throw new IllegalArgumentException(String.format("Failed to unregister dimension for id %d; No provider registered", id));
         }
+        unloadQueue.remove(id);
         dimensions.remove(id);
     }
 
@@ -189,6 +191,18 @@ public class DimensionManager
 
     public static Integer[] getIDs(boolean check)
     {
+        checkWorldLeaks(check);
+        return getIDs();
+    }
+
+    public static WorldServer[] getWorlds(boolean check)
+    {
+        checkWorldLeaks(check);
+        return getWorlds();
+    }
+
+    private static void checkWorldLeaks(boolean check)
+    {
         if (check)
         {
             List<World> allWorlds = Lists.newArrayList(weakWorldMap.keySet());
@@ -211,7 +225,6 @@ public class DimensionManager
                 }
             }
         }
-        return getIDs();
     }
 
     public static Integer[] getIDs()
@@ -232,6 +245,11 @@ public class DimensionManager
         }
         else
         {
+            // A queued unload belongs to this instance, not its next occupant.
+            if (unloadQueue.remove(id)) {
+                Dimension dimension = dimensions.get(id);
+                if (dimension != null) dimension.ticksWaited = 0;
+            }
             server.worldServerList.remove(worlds.remove(id));
             server.worldTickTimes.remove(id);
             FMLLog.log.info("Unloading dimension {}", id);
@@ -260,22 +278,27 @@ public class DimensionManager
 
     public static void initDimension(int dim)
     {
+        // Passive lookups may arrive before the overworld is registered, or re-enter
+        // here from a generator/provider while its dimension is still being built.
         WorldServer overworld = getWorld(0);
-        if (overworld == null)
-        {
-            throw new RuntimeException("Cannot Hotload Dim: Overworld is not Loaded!");
-        }
+        if (overworld == null || getWorld(dim) != null || !loadingDimensions.add(dim)) return;
         try
         {
-            DimensionManager.getProviderType(dim);
+            loadForgeDimension(dim, overworld);
         }
-        catch (Exception e)
+        finally
         {
-            FMLLog.log.error("Cannot Hotload Dim: {}", dim, e);
-            return; // If a provider hasn't been registered then we can't hotload the dim
+            loadingDimensions.remove(dim);
+        }
+    }
+
+    private static void loadForgeDimension(int dim, WorldServer overworld)
+    {
+        if (!isDimensionRegistered(dim)) {
+            FMLLog.log.error("Cannot Hotload Dim: {}", dim);
+            return;
         }
         MinecraftServer mcServer = overworld.getMinecraftServer();
-        WorldSettings worldSettings = new WorldSettings(overworld.getWorldInfo());
         Environment env = Environment.getEnvironment(dim);
         if (dim >= -1 && dim <= 1)
         {
@@ -288,27 +311,20 @@ public class DimensionManager
 
         String name = "DIM" + dim;
         ChunkGenerator gen = mcServer.server.getGenerator(name);
-        if (mcServer instanceof DedicatedServer) {
-            worldSettings.setGeneratorOptions(((DedicatedServer) mcServer).getStringProperty("generator-settings", ""));
-        }
         ISaveHandler saveHandler = new AnvilSaveHandler(mcServer.server.getWorldContainer(), name, true, mcServer.getDataFixer());
         WorldInfo worldInfo = saveHandler.loadWorldInfo();
         if (worldInfo == null) {
-            worldInfo = new WorldInfo(worldSettings, name);
+            // Forge saves without a per-dimension level.dat keep generation settings
+            // and provider data (e.g. DragonFight) in the overworld's level.dat.
+            WorldInfo root = overworld.getWorldInfo();
+            worldInfo = new WorldInfo(new WorldSettings(root).setGeneratorOptions(root.getGeneratorOptions()), name);
+            NBTTagCompound data = root.getDimensionData(dim);
+            if (data != null && !data.isEmpty()) worldInfo.setDimensionData(dim, data.copy());
         }
-        WorldServer world = (dim == 0 ? overworld : (WorldServer)(new WorldServerMulti(mcServer, saveHandler, dim, overworld, mcServer.profiler, worldInfo, env, gen).init()));
+        worldInfo.checkName(name);
+        WorldServer world = (WorldServer) new WorldServerMulti(mcServer, saveHandler, dim, overworld, mcServer.profiler, worldInfo, env, gen).init();
         worldInfo.setServerInitialized(true);
-
-        mcServer.getPlayerList().setPlayerManager(mcServer.worldServerList.toArray(new WorldServer[0]));
-        world.addEventListener(new ServerWorldEventHandler(mcServer, world));
-        MinecraftForge.EVENT_BUS.post(new WorldEvent.Load(world));
-        mcServer.server.getPluginManager().callEvent(new org.bukkit.event.world.WorldLoadEvent(world.getWorld()));
-        if (!mcServer.isSinglePlayer())
-        {
-            world.getWorldInfo().setGameType(mcServer.getGameType());
-        }
-
-        mcServer.setDifficultyForAllWorlds(mcServer.getDifficulty());
+        mcServer.initializeForgeWorld(world);
     }
 
     public static WorldServer getWorld(int id)
@@ -411,10 +427,11 @@ public class DimensionManager
      */
     public static void unloadWorlds(Hashtable<Integer, long[]> worldTickTimes)
     {
-        IntIterator queueIterator = unloadQueue.iterator();
-        while (queueIterator.hasNext())
+        if (unloadQueue.isEmpty()) return;
+        // Unload callbacks can remove other queued worlds.
+        for (int id : unloadQueue.toIntArray())
         {
-            int id = queueIterator.nextInt();
+            if (!unloadQueue.contains(id)) continue;
             Dimension dimension = dimensions.get(id);
             if (dimension.ticksWaited < ForgeModContainer.dimensionUnloadQueueDelay)
             {
@@ -422,7 +439,7 @@ public class DimensionManager
                 continue;
             }
             WorldServer w = worlds.get(id);
-            queueIterator.remove();
+            unloadQueue.remove(id);
             dimension.ticksWaited = 0;
             // Don't unload the world if the status changed
             if (w == null || !canUnloadWorld(w))

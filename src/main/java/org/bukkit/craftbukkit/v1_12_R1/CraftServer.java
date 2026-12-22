@@ -983,7 +983,7 @@ public final class CraftServer implements Server {
         String name = creator.name();
         ChunkGenerator generator = creator.generator();
         File folder = new File(getWorldContainer(), name);
-        World world = getWorld(name);
+        World world = getWorld(name, true);
         net.minecraft.world.WorldType type = net.minecraft.world.WorldType.byName(creator.type().getName());
         boolean generateStructures = creator.generateStructures();
 
@@ -1033,7 +1033,7 @@ public final class CraftServer implements Server {
 
     @Override
     public boolean unloadWorld(String name, boolean save) {
-        return unloadWorld(getWorld(name), save);
+        return unloadWorld(getWorld(name, false), save);
     }
 
     @Override
@@ -1083,10 +1083,15 @@ public final class CraftServer implements Server {
 
     @Override
     public World getWorld(String name) {
+        // STARTUP plugins may probe dimensions that have not had their turn yet.
+        return getWorld(name, !console.isLoadingWorlds());
+    }
+
+    private World getWorld(String name, boolean allowHotload) {
         Validate.notNull(name, "Name cannot be null");
         // CatServer start - if the world does not exist, try load it from Forge
         World world = worlds.get(name.toLowerCase(java.util.Locale.ENGLISH));
-        if (world == null && name.length() > 3 && name.toUpperCase().startsWith("DIM")) {
+        if (allowHotload && world == null && name.length() > 3 && name.regionMatches(true, 0, "DIM", 0, 3)) {
             int dimension = 0;
             try {
                 dimension = Integer.parseInt(name.substring(3));

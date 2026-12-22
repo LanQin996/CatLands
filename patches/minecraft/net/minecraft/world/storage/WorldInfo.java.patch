@@ -47,6 +47,15 @@
  
          if (nbt.hasKey("initialized", 99))
          {
+@@ -183,7 +194,7 @@
+         if (nbt.hasKey("Player", 10))
+         {
+             this.playerTag = nbt.getCompoundTag("Player");
+-            this.dimension = this.playerTag.getInteger("Dimension");
++            // Player.Dimension is a player location, not the identity of this world.
+         }
+ 
+         if (nbt.hasKey("GameRules", 10))
 @@ -252,7 +263,7 @@
  
              for (String s : nbttagcompound1.getKeySet())

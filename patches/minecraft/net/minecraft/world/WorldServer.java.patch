@@ -45,7 +45,7 @@
      private final PlayerChunkMap playerChunkMap;
      private final Set<NextTickListEntry> pendingTickListEntriesHashSet = Sets.newHashSet();
      private final TreeSet<NextTickListEntry> pendingTickListEntriesTreeSet = new TreeSet<>();
-@@ -103,18 +110,77 @@
+@@ -103,31 +110,91 @@
      private int blockEventCacheIndex;
      private final List<NextTickListEntry> pendingTickListEntriesThisTick = Lists.newArrayList();
  
@@ -124,9 +124,11 @@
      }
  
      @Override
-@@ -122,12 +188,12 @@
+     public World init()
      {
-         this.mapStorage = new MapStorage(this.saveHandler);
+-        this.mapStorage = new MapStorage(this.saveHandler);
++        // The constructors already set up mapStorage, shared across linked Forge dimensions.
++        if (this.mapStorage == null) this.mapStorage = new MapStorage(this.saveHandler);
          String s = VillageCollection.fileNameForProvider(this.provider);
 -        VillageCollection villagecollection = (VillageCollection)this.mapStorage.getOrLoadData(VillageCollection.class, s);
 +        VillageCollection villagecollection = (VillageCollection)this.perWorldStorage.getOrLoadData(VillageCollection.class, s);
@@ -139,7 +141,7 @@
          }
          else
          {
-@@ -135,19 +201,31 @@
+@@ -135,19 +202,31 @@
              this.villageCollection.setWorldsForAll(this);
          }
  
@@ -181,7 +183,7 @@
          this.functionManager = new FunctionManager(new File(new File(this.saveHandler.getWorldDirectory(), "data"), "functions"), this.server);
          this.getWorldBorder().setCenter(this.worldInfo.getBorderCenterX(), this.worldInfo.getBorderCenterZ());
          this.getWorldBorder().setDamageAmount(this.worldInfo.getBorderDamagePerBlock());
-@@ -164,14 +242,46 @@
+@@ -164,14 +243,46 @@
              this.getWorldBorder().setTransition(this.worldInfo.getBorderSize());
          }
  
@@ -228,7 +230,7 @@
          if (this.getWorldInfo().isHardcoreModeEnabled() && this.getDifficulty() != EnumDifficulty.HARD)
          {
              this.getWorldInfo().setDifficulty(EnumDifficulty.HARD);
-@@ -183,8 +293,8 @@
+@@ -183,8 +294,8 @@
          {
              if (this.getGameRules().getBoolean("doDaylightCycle"))
              {
@@ -239,7 +241,7 @@
              }
  
              this.wakeAllPlayers();
-@@ -192,11 +302,17 @@
+@@ -192,11 +303,17 @@
  
          this.profiler.startSection("mobSpawner");
  
@@ -259,7 +261,7 @@
          this.profiler.endStartSection("chunkSource");
          this.chunkProvider.tick();
          int j = this.calculateSkylightSubtracted(1.0F);
-@@ -210,34 +326,58 @@
+@@ -210,34 +327,58 @@
  
          if (this.getGameRules().getBoolean("doDaylightCycle"))
          {
@@ -319,7 +321,7 @@
          return list != null && !list.isEmpty() ? list.contains(spawnListEntry) : false;
      }
  
-@@ -257,7 +397,7 @@
+@@ -257,7 +398,7 @@
                  {
                      i++;
                  }
@@ -328,7 +330,7 @@
                  {
                      j++;
                  }
-@@ -284,25 +424,29 @@
+@@ -284,25 +425,29 @@
  
      private void resetRainAndThunder()
      {
@@ -364,7 +366,7 @@
          }
          else
          {
-@@ -339,7 +483,7 @@
+@@ -339,7 +484,7 @@
      }
  
      @Override
@@ -373,7 +375,7 @@
      {
          return this.getChunkProvider().chunkExists(x, z);
      }
-@@ -348,7 +492,7 @@
+@@ -348,7 +493,7 @@
      {
          this.profiler.startSection("playerCheckLight");
  
@@ -382,7 +384,7 @@
          {
              int i = this.rand.nextInt(this.playerEntities.size());
              EntityPlayer entityplayer = this.playerEntities.get(i);
-@@ -382,7 +526,7 @@
+@@ -382,7 +527,7 @@
              boolean flag1 = this.isThundering();
              this.profiler.startSection("pollingChunks");
  
@@ -391,7 +393,7 @@
              {
                  this.profiler.startSection("getChunk");
                  Chunk chunk = iterator.next();
-@@ -392,9 +536,10 @@
+@@ -392,9 +537,10 @@
                  chunk.enqueueRelightChecks();
                  this.profiler.endStartSection("tickChunk");
                  chunk.onTick(false);
@@ -403,7 +405,7 @@
                  {
                      this.updateLCG = this.updateLCG * 3 + 1013904223;
                      int l = this.updateLCG >> 2;
-@@ -409,9 +554,9 @@
+@@ -409,9 +555,9 @@
                              EntitySkeletonHorse entityskeletonhorse = new EntitySkeletonHorse(this);
                              entityskeletonhorse.setTrap(true);
                              entityskeletonhorse.setGrowingAge(0);
@@ -416,7 +418,7 @@
                          }
                          else
                          {
-@@ -422,21 +567,24 @@
+@@ -422,21 +568,24 @@
  
                  this.profiler.endStartSection("iceandsnow");
  
@@ -444,7 +446,7 @@
                      }
  
                      if (flag && this.getBiome(blockpos2).canRain())
-@@ -537,7 +685,10 @@
+@@ -537,7 +686,10 @@
          {
              if (blockIn.requiresUpdates())
              {
@@ -456,7 +458,7 @@
                  {
                      IBlockState iblockstate = this.getBlockState(pos);
  
-@@ -574,6 +725,7 @@
+@@ -574,6 +726,7 @@
      @Override
      public void scheduleBlockUpdate(BlockPos pos, Block blockIn, int delay, int priority)
      {
@@ -464,7 +466,7 @@
          NextTickListEntry nextticklistentry = new NextTickListEntry(pos, blockIn);
          nextticklistentry.setPriority(priority);
          Material material = blockIn.getDefaultState().getMaterial();
-@@ -593,9 +745,9 @@
+@@ -593,9 +746,9 @@
      @Override
      public void updateEntities()
      {
@@ -476,7 +478,7 @@
              {
                  return;
              }
-@@ -607,6 +759,8 @@
+@@ -607,6 +760,8 @@
  
          this.provider.onWorldUpdateEntities();
          super.updateEntities();
@@ -485,7 +487,7 @@
      }
  
      @Override
-@@ -684,6 +838,7 @@
+@@ -684,6 +839,7 @@
          {
              int i = this.pendingTickListEntriesTreeSet.size();
  
@@ -493,7 +495,7 @@
              if (i != this.pendingTickListEntriesHashSet.size())
              {
                  throw new IllegalStateException("TickNextTick list out of synch");
-@@ -692,7 +847,14 @@
+@@ -692,7 +848,14 @@
              {
                  if (i > 65536)
                  {
@@ -509,7 +511,7 @@
                  }
  
                  this.profiler.startSection("cleaning");
-@@ -719,6 +881,9 @@
+@@ -719,6 +882,9 @@
                  {
                      NextTickListEntry nextticklistentry1 = iterator.next();
                      iterator.remove();
@@ -519,7 +521,7 @@
                      int k = 0;
  
                      if (this.isAreaLoaded(nextticklistentry1.position.add(0, 0, 0), nextticklistentry1.position.add(0, 0, 0)))
-@@ -818,7 +983,7 @@
+@@ -818,7 +984,7 @@
          return list;
      }
  
@@ -528,7 +530,7 @@
      public void updateEntityWithOptionalForce(Entity entityIn, boolean forceUpdate)
      {
          if (!this.canSpawnAnimals() && (entityIn instanceof EntityAnimal || entityIn instanceof EntityWaterMob))
-@@ -833,6 +998,7 @@
+@@ -833,6 +999,7 @@
  
          super.updateEntityWithOptionalForce(entityIn, forceUpdate);
      }
@@ -536,7 +538,7 @@
  
      private boolean canSpawnNPCs()
      {
-@@ -848,12 +1014,69 @@
+@@ -848,12 +1015,69 @@
      protected IChunkProvider createChunkProvider()
      {
          IChunkLoader ichunkloader = this.saveHandler.getChunkLoader(this.provider);
@@ -607,7 +609,7 @@
          return !this.server.isBlockProtected(this, pos, player) && this.getWorldBorder().contains(pos);
      }
  
-@@ -919,6 +1142,7 @@
+@@ -919,6 +1143,7 @@
          }
          else
          {
@@ -615,7 +617,7 @@
              this.findingSpawnPoint = true;
              BiomeProvider biomeprovider = this.provider.getBiomeProvider();
              List<Biome> list = biomeprovider.getBiomesToSpawnIn();
-@@ -928,6 +1152,23 @@
+@@ -928,6 +1153,23 @@
              int j = this.provider.getAverageGroundLevel();
              int k = 8;
  
@@ -639,7 +641,7 @@
              if (blockpos != null)
              {
                  i = blockpos.getX();
-@@ -940,7 +1181,7 @@
+@@ -940,7 +1182,7 @@
  
              int l = 0;
  
@@ -648,7 +650,7 @@
              {
                  i += random.nextInt(64) - random.nextInt(64);
                  k += random.nextInt(64) - random.nextInt(64);
-@@ -990,6 +1231,7 @@
+@@ -990,6 +1232,7 @@
  
          if (chunkproviderserver.canSave())
          {
@@ -656,7 +658,7 @@
              if (progressCallback != null)
              {
                  progressCallback.displaySavingString("Saving level");
-@@ -1003,6 +1245,7 @@
+@@ -1003,6 +1246,7 @@
              }
  
              chunkproviderserver.saveChunks(all);
@@ -664,19 +666,29 @@
  
              for (Chunk chunk : Lists.newArrayList(chunkproviderserver.getLoadedChunks()))
              {
-@@ -1036,6 +1279,12 @@
+@@ -1028,12 +1272,17 @@
+     {
+         this.checkSessionLock();
+ 
+-        for (WorldServer worldserver : this.server.worlds)
+-        {
+-            if (worldserver instanceof WorldServerMulti)
+-            {
+-                ((WorldServerMulti)worldserver).saveAdditionalData();
++        // A Bukkit dimension owns its own level.dat. Only legacy Forge children write
++        // metadata to the overworld, and must be notified before that file is saved.
++        if (this.dimension == 0) {
++            for (WorldServer world : this.server.worlds) {
++                if (world instanceof WorldServerMulti child
++                        && child.getWorldInfo() instanceof net.minecraft.world.storage.DerivedWorldInfo) {
++                    child.saveAdditionalData();
++                }
              }
++        } else if (this instanceof WorldServerMulti child) {
++            child.saveAdditionalData();
          }
  
-+        // CraftBukkit start - Save secondary data for nether/end
-+        if (this instanceof WorldServerMulti) {
-+            ((WorldServerMulti) this).saveAdditionalData();
-+        }
-+        // CraftBukkit end
-+
          this.worldInfo.setBorderSize(this.getWorldBorder().getDiameter());
-         this.worldInfo.getBorderCenterX(this.getWorldBorder().getCenterX());
-         this.worldInfo.getBorderCenterZ(this.getWorldBorder().getCenterZ());
 @@ -1047,9 +1296,15 @@
          this.worldInfo.setBorderLerpTime(this.getWorldBorder().getTimeUntilTarget());
          this.saveHandler.saveWorldInfoWithPlayer(this.worldInfo, this.server.getPlayerList().getHostPlayerData());
