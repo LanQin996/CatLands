@@ -837,3 +837,24 @@ tasks.register('verifyArtifacts') {
 
 tasks.named('check') { dependsOn 'verifyArtifacts' }
 // endregion
+
+// Keep the public loader identity separate from the dedicated server distribution.
+def catlandsMetadata = new Properties()
+rootProject.file('src/main/resources/META-INF/catlands.properties').withInputStream { catlandsMetadata.load(it) }
+ext.catlandsVersion = catlandsMetadata.getProperty('version')
+tasks.register('runCatLandsServer', JavaExec) {
+    group = 'CatLands'
+    description = 'Launch the hybrid dedicated server directly with the Outlands development mappings.'
+    dependsOn tasks.named('classes'), mcpToSrg
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'net.minecraftforge.boot.MainServer'
+    workingDir = providers.gradleProperty('catlandsRunDir').map { rootProject.file(it) }.getOrElse(file('run'))
+    doFirst { workingDir.mkdirs() }
+    jvmArgs ProjectConstants.JVM_ARGUMENTS
+    environment loaderEnv('fmldevserver', 'net.minecraftforge.fml.common.launcher.FMLServerTweaker')
+    standardInput = System.in
+    args 'nogui'
+}
+
+apply from: 'catlands-bootstrap.gradle'
+apply from: 'catlands-tests.gradle'

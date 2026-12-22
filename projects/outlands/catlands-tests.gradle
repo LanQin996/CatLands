@@ -1,0 +1,177 @@
+// Standalone fixtures, never packaged into the loader or added to the server's runtime classpath.
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+def fixtures = rootProject.file('hybrid-tests')
+def destination = layout.buildDirectory.dir('hybrid-tests')
+def api = sourceSets.main.output.classesDirs + sourceSets.main.compileClasspath
+
+def fixture = { String unit, String name, String folder ->
+    def compile = tasks.register("compile${name}", JavaCompile) {
+        dependsOn tasks.named('compileJava')
+        source file("${fixtures}/${unit}/src")
+        if (unit == 'nms') source file("${fixtures}/nms/stubs")
+        classpath = api
+        destinationDirectory.set(layout.buildDirectory.dir("classes/hybrid/${unit}"))
+        // The parent project exports JDK internals for the loader. The fixtures target ordinary Forge 1.12.2.
+        options.compilerArgs = ['-proc:none', '-Xlint:-options']
+        options.release.set(8)
+        options.encoding = 'UTF-8'
+    }
+    tasks.register("jar${name}", Jar) {
+        archiveFileName.set("${name}.jar")
+        destinationDirectory.set(destination.map { it.dir(folder) })
+        from(compile.flatMap { it.destinationDirectory }) {
+            // Explicit allowlist: net.minecraft.server and CraftBukkit signature stubs are compile-only.
+            include 'org/catlands/fixtures/**'
+        }
+        if (folder == 'plugins') from(file("${fixtures}/${unit}/plugin.yml"))
+    }
+}
+
+def modJar = fixture('mod', 'CatLandsTestMod', 'mods')
+def pluginJar = fixture('plugin', 'CatLandsTestPlugin', 'plugins')
+def nmsJar = fixture('nms', 'CatLandsNmsTest', 'plugins')
+tasks.register('hybridFixtures') {
+    group = 'CatLands'
+    description = 'Build isolated Java 8 Forge, Bukkit and v1_12_R1 compatibility probes.'
+    dependsOn modJar, pluginJar, nmsJar
+}
+
+// JavaExec starts a separate JVM. Do not forward unrelated Gradle properties to the game.
+tasks.withType(JavaExec).configureEach {
+    if (name == 'runCatLandsServer') {
+        ['interactions', 'registry', 'regressions'].each { probe ->
+            def key = 'catlands.fixture.' + probe
+            if (providers.systemProperty(key).getOrElse('false') == 'true') systemProperty key, 'true'
+        }
+    }
+}
+
+// Read an actual server log. No automatic EULA acceptance, server mutations or mere-build pass.
+tasks.register('checkHybridCompatibility') {
+    group = 'verification'
+    description = 'Verify a CatLands smoke-test run (-PhybridLog=... -PhybridScenario=mixed).'
+    def log = providers.gradleProperty('hybridLog').map { rootProject.file(it) }.orElse(file('run/logs/latest.log'))
+    def mode = providers.gradleProperty('hybridScenario').orElse('mixed')
+    def players = providers.gradleProperty('requirePlayerChecks')
+    def restored = providers.gradleProperty('requireRestoredItem')
+    def samples = providers.gradleProperty('requireSamples')
+    def interactions = providers.gradleProperty('requireInteractions')
+    def registry = providers.gradleProperty('requireRegistryChecks')
+    def regressions = providers.gradleProperty('requireRegressionChecks')
+    def stop = providers.gradleProperty('requireStop')
+    doLast {
+        def scenario = mode.get()
+        if (!(scenario in ['empty', 'mod', 'plugins', 'mixed'])) {
+            throw new GradleException('hybridScenario must be empty, mod, plugins or mixed')
+        }
+        def enabled = { flag -> flag.isPresent() && flag.get() != 'false' }
+        if ([players, restored, samples, interactions, registry, regressions].any(enabled) && scenario != 'mixed') {
+            throw new GradleException('Player, interaction and third-party checks require hybridScenario=mixed')
+        }
+        if (!log.get().isFile()) {
+            throw new GradleException("Missing ${log.get()}. Start a test server first; see hybrid-tests/README.md.")
+        }
+        def expected = ['server.start', 'server.brand', 'server.ready'] as Set
+        def mod = scenario in ['mod', 'mixed']
+        def plugins = scenario in ['plugins', 'mixed']
+        if (mod) expected.addAll(['mod.item', 'mod.permissions'])
+        if (plugins) expected.addAll(['plugin.load', 'plugin.postworld', 'plugin.tick', 'plugin.command',
+                                     'plugin.inventory', 'nms.direct', 'nms.reflection', 'nms.nbt', 'nms.startup'])
+        if (mod && plugins) expected.addAll(['hybrid.inventory', 'hybrid.nbt', 'hybrid.permission'])
+        if (enabled(samples)) expected.addAll(['sample.bop', 'sample.luckperms'])
+        if (enabled(registry)) expected.addAll(['sample.bop', 'registry.alias', 'registry.bop', 'registry.serialize'])
+        if (enabled(regressions)) expected.addAll(['regression.hurt', 'regression.hurt-event', 'regression.drag',
+                'regression.drag-event', 'regression.dimension', 'regression.equipment'])
+        if (enabled(interactions)) {
+            expected.addAll(['interaction.break', 'interaction.place', 'interaction.damage', 'interaction.restore',
+                             'interaction.break-event', 'interaction.place-event', 'interaction.damage-event'])
+        }
+        if (enabled(players)) expected.addAll(['player.join', 'player.break', 'player.place', 'player.damage',
+                                              'player.permission.allow', 'player.permission.deny'])
+        if (enabled(restored)) expected.addAll(['player.join', 'player.restored'])
+        [0, -1, 1, 72].each { id ->
+            if (mod) expected.add('mod.world.' + id)
+            if (mod && plugins) expected.add('hybrid.world.' + id)
+            if (enabled(players)) expected.add('player.world.' + id)
+        }
+        if (enabled(stop)) {
+            expected.addAll(['server.stopping', 'server.saving', 'server.unloaded'])
+            if (mod) expected.add('mod.stopped')
+            if (plugins) expected.addAll(['plugin.stopped', 'nms.stopped'])
+        }
+
+        def passed = [] as Set
+        def failures = []
+        log.get().eachLine('UTF-8') { line ->
+            // Some launchers append to their console log. Never combine successes from multiple boots.
+            if (line.contains('Starting minecraft server version 1.12.2')) {
+                passed.clear()
+                failures.clear()
+                passed.add('server.start')
+            }
+            if (line.contains('This server is running CatLands version ')) passed.add('server.brand')
+            if (line.contains('Done (') && line.contains('For help')) passed.add('server.ready')
+            if (line.endsWith('Stopping server')) passed.add('server.stopping')
+            if (line.endsWith('Saving worlds')) passed.add('server.saving')
+            if (line.endsWith('Unloading dimension 0')) passed.add('server.unloaded')
+            if (line =~ /Encountered an unexpected exception|Exception in server tick loop|Failed to start the minecraft server|Could not pass event .* to CatLands|Error occurred while .*CatLands/) {
+                failures.add(line)
+            }
+            def result = line =~ /CLTEST (PASS|FAIL) ([a-z0-9.-]+)$/
+            if (result.find()) {
+                String id = result.group(2)
+                if (result.group(1) == 'FAIL' || (!mod && id.startsWith('mod.')) ||
+                        (!plugins && (id.startsWith('plugin.') || id.startsWith('nms.')))) {
+                    failures.add(line)
+                } else passed.add(id)
+            }
+        }
+        def missing = expected - passed
+        if (missing || failures) {
+            throw new GradleException("""Hybrid ${scenario} run failed: ${log.get()}
+Missing: ${missing}
+Failures: ${failures}""")
+        }
+        logger.lifecycle("Verified ${expected.size()} checks in ${scenario} log ${log.get()}")
+    }
+}
+
+// Optional external samples, pinned to Modrinth's release files rather than floating project versions.
+def samples = [
+    ['mods', 'HXF82T3G/versions/e5wgKLKS', 'BiomesOPlenty-1.12.2-7.0.1.2445-universal.jar',
+     'c85959d17da1fd4b3dad3bca55d3baa603c58f795ebfc57e093ddc942ca6b57eee6ea7acede3873598131917999a1cec173cc37092e8180eee473714880f48f2'],
+    ['plugins', 'Vebnzrzj/versions/kDV5uNjT', 'LuckPerms-Bukkit-5.5.95.jar',
+     '4d9fab157dafa710fb3277b2b5ade1d01590e14cef17e0210acc36360aa3d5a0987d5878424c8c4f643ea1922870c63e2026180092a49cf33d6eaa0db111648f']
+]
+
+tasks.register('hybridSamples') {
+    group = 'CatLands'
+    description = 'Download and verify the optional BOP and LuckPerms fixtures, not into a running server.'
+    def folder = destination.map { it.dir('samples') }
+    def offline = gradle.startParameter.offline
+    doLast {
+        def checksum = { File file -> MessageDigest.getInstance('SHA-512').digest(file.bytes).encodeHex().toString() }
+        samples.each { subdir, version, name, sha ->
+            File target = folder.get().file("${subdir}/${name}").asFile
+            if (target.isFile() && checksum(target) == sha) return
+            if (offline) throw new GradleException("No valid cached sample for ${name} in offline mode")
+            target.parentFile.mkdirs()
+            def tmp = Files.createTempFile(target.parentFile.toPath(), name, '.part')
+            try {
+                def url = URI.create("https://cdn.modrinth.com/data/${version}/${name}")
+                def connection = url.toURL().openConnection()
+                connection.setConnectTimeout(15000)
+                connection.setReadTimeout(60000)
+                connection.setRequestProperty('User-Agent', 'CatLands-compatibility-tests/1.0')
+                connection.inputStream.withCloseable { Files.copy(it, tmp, StandardCopyOption.REPLACE_EXISTING) }
+                if (checksum(tmp.toFile()) != sha) throw new GradleException("SHA-512 mismatch for ${name}")
+                Files.move(tmp, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            } finally {
+                Files.deleteIfExists(tmp)
+            }
+        }
+    }
+}

@@ -1,0 +1,12 @@
+name: CatLandsTestPlugin
+version: 1.0.0
+main: org.catlands.fixtures.bukkit.TestPlugin
+load: POSTWORLD
+commands:
+  cltest:
+    description: Arm one cancellation check, or check command registration
+    usage: /cltest ping | cancel <break|place|damage|off>
+    permission: catlandstest.control
+permissions:
+  catlandstest.control:
+    default: op

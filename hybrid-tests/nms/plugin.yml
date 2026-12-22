@@ -1,0 +1,15 @@
+name: CatLandsNmsTest
+version: 1.0.0
+main: org.catlands.fixtures.nms.NmsPlugin
+load: STARTUP
+commands:
+  clperm:
+    description: Compare the current LuckPerms result with Forge and Bukkit
+    usage: /clperm <allow|deny>
+  clnms:
+    description: Test real mod NBT and item persistence in a player inventory
+    usage: /clnms <issue|verify>
+    permission: catlandstest.item
+permissions:
+  catlandstest.item:
+    default: op

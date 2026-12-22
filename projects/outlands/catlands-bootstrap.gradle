@@ -1,0 +1,115 @@
+// Standalone server launcher. It consumes the real reobfuscated universal jar, never dev classes.
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import top.outlands.gradle.helpers.tasks.Util
+
+final String mc = project.minecraft_version
+final String versionName = project.catlandsVersion
+final String loaderVersion = project.version.toString()
+final String mirror = gradle.ext.catlandsMirrorUrl
+final File sourceRoot = rootProject.file('bootstrap/src')
+final def loader = tasks.named('universalJar', Jar).flatMap { it.archiveFile }
+final def installer = configurations.installer
+// Resolve only the launcher libraries, not installerArtifacts: a headless server should
+// not download every platform's native graphics drivers to build its classpath.
+final def modules = installer.incoming.artifacts.resolvedArtifacts.map { artifacts ->
+    artifacts.collect { artifact ->
+        def id = artifact.id.componentIdentifier
+        [path: [id.group.replace('.', '/'), id.module, id.version, artifact.file.name].join('/'), file: artifact.file]
+    }
+}
+final File vanilla = rootProject.file('mmcpack-template/patches/net.minecraft.json')
+final def libraryList = layout.buildDirectory.file('catlands/libraries.tsv')
+
+final def bootstrap = tasks.register('compileCatlandsBootstrap', JavaCompile) {
+    source fileTree(new File(sourceRoot, 'main/java')) { include '**/*.java' }
+    classpath = files()
+    destinationDirectory = layout.buildDirectory.dir('catlands/bootstrap')
+    // Only the launcher targets Java 8, to report the Java 25 requirement on older hosts.
+    options.compilerArgs.removeAll { it.startsWith('--add-exports=') }
+    options.release = 8
+}
+
+tasks.register('catlandsLibraries') {
+    inputs.files(installer, vanilla, loader)
+    inputs.property('coordinates', modules.map { it*.path })
+    inputs.property('minecraft', mc)
+    inputs.property('loaderVersion', loaderVersion)
+    inputs.property('mirror', mirror ?: '')
+    outputs.file(libraryList)
+    doLast {
+        def sha256 = { File file ->
+            def md = MessageDigest.getInstance('SHA-256')
+            file.eachByte(65536) { byte[] data, int count -> md.update(data, 0, count) }
+            md.digest().encodeHex().toString()
+        }
+        // Classpath precedence: loader, the exact versions chosen by Outlands, then the
+        // vanilla fat jar (including legacy libraries that must not shadow the new ones).
+        def universal = loader.get().asFile
+        // This distribution can be requested without running the full upstream check suite.
+        // Accept only a loader with binary patches, not an installed or deobfuscated game jar.
+        new java.util.zip.ZipFile(universal).withCloseable { zip ->
+            if (!zip.getEntry('binpatches.pack.lzma')) throw new GradleException('Missing binary patch pack')
+            zip.entries().each { entry ->
+                String path = entry.name
+                if (!entry.directory && (path.startsWith('net/minecraft/') || path.startsWith('assets/minecraft/') ||
+                        path == 'assets/.mcassetsroot' || path.endsWith('.jar') ||
+                        (path.endsWith('.class') && !path.contains('/')))) {
+                    throw new GradleException("Unexpected game material or nested jar in loader: $path")
+                }
+            }
+        }
+        def rows = [[sha256(universal), universal.length(),
+                     "top/outlands/outlands/${loaderVersion}/${universal.name}", 'embedded:outlands.jar']]
+        modules.get().each { lib ->
+            String path = lib.path
+            File jar = lib.file
+            // The launcher can retry the original host even if the build-time mirror disappears.
+            def bases = [mirror, Util.origin(path)]
+            if (bases.last() == 'https://repo.maven.apache.org/maven2/') bases.add(Util.CENTRAL_MAVEN_URL)
+            rows.add([sha256(jar), jar.length(), path] + bases.findAll().unique().collect { it + path })
+        }
+        // Pinned digest of Mojang's 1.12.2 server, not the stripped vanillaCleanServer build input.
+        def server = new JsonSlurper().parse(vanilla).downloads.server
+        if (mc != '1.12.2' || server.sha1 != '886945bfb2b978778c3a0288fd7fab09d315b25f') {
+            throw new GradleException('Update the CatLands server checksum for this Minecraft release')
+        }
+        rows.add(['fe1f9274e6dad9191bf6e6e8e36ee6ebc737f373603df0946aafcded0d53167e', server.size,
+                  "net/minecraft/server/$mc/minecraft-${mc}-server.jar", server.url])
+        libraryList.get().asFile.setText(rows.collect { it.join('\t') }.join('\n') + '\n', 'UTF-8')
+    }
+}
+
+tasks.register('catlandsJar', Jar) {
+    group = 'build'
+    description = 'Builds the self-installing CatLands dedicated server jar.'
+    dependsOn 'catlandsLibraries'
+    archiveFileName = "CatLands-${mc}-${versionName}.jar"
+    destinationDirectory = layout.buildDirectory.dir('libs')
+    from(bootstrap.flatMap { it.destinationDirectory })
+    into('catlands') {
+        from(libraryList)
+        from(loader) { rename { 'outlands.jar' } }
+    }
+    eachFile { entry ->
+        // Gradle applies the child copy spec's rename *after* this filter.
+        if (entry.path == 'META-INF/MANIFEST.MF' || entry.file == loader.get().asFile || entry.file == libraryList.get().asFile) return
+        if (!entry.path.startsWith('org/catlands/bootstrap/') || !entry.path.endsWith('.class')) {
+            throw new GradleException("Unexpected file in CatLands launcher: $entry.path")
+        }
+    }
+    manifest.attributes(
+        'Main-Class': 'org.catlands.bootstrap.Main',
+        'Implementation-Title': 'CatLands',
+        'Implementation-Version': versionName,
+        'Enable-Native-Access': 'ALL-UNNAMED',
+        'Add-Opens': 'java.base/jdk.internal.loader java.base/jdk.internal.reflect java.base/java.lang java.base/java.lang.reflect'
+    )
+}
+
+// Run with the existing JUnit suite; the launcher never ships JUnit or the loader's dev classpath.
+sourceSets.test {
+    java.srcDir(new File(sourceRoot, 'test/java'))
+    compileClasspath += files(bootstrap.flatMap { it.destinationDirectory })
+    runtimeClasspath += files(bootstrap.flatMap { it.destinationDirectory })
+}
