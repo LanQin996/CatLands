@@ -1,27 +1,78 @@
-/.idea/*
-/.run/
-/.gradle/
-/.pi/
-/buildSrc/.gradle/
-/buildSrc/build/
-/buildSrc/out/
-/logs/
+# Gradle and ForgeDev (including buildSrc and subprojects)
+.gradle/
+/.gradle-home/
 build/
-version.txt
-/.serena/
-
-# generated source trees: these live in the project directory (not build/) so they can be read and diffed
+/version.txt
+/repo/
 /projects/mcpbase/minecraft/
 /projects/mcpbase/patched/
 
+# IDE metadata and compiler output; keep the shared project icon
+**/.idea/*
 !/.idea/icon.svg
+.run/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+/projects/**/*.launch
+*.class
+/out/
+/*/out/
+/projects/*/out/
+/bin/
+/*/bin/
+/projects/*/bin/
 
-/tools/**/__pycache__/
+# Development runs and isolated compatibility tests
+/projects/*/run/
+/projects/*/logs/
+/projects/*/crash-reports/
+/run/
+/runs/
+/qa/
 
-# run logs from the dev server/client
-projects/*/logs/
-projects/*/run/
-projects/*/crash-reports/
+# Server files when running the release Jar from the repository root
+/CatLands-*.jar
+/libraries/
+/mods/
+/plugins/
+/config/
+/logs/
+/crash-reports/
+/catlands-test/
+/world/
+/world_nether/
+/world_the_end/
+/eula.txt
+/server.properties
+/catlands.yml
+/bukkit.yml
+/spigot.yml
+/commands.yml
+/help.yml
+/permissions.yml
+/banned-ips.json
+/banned-players.json
+/ops.json
+/usercache.json
+/whitelist.json
 
-# local notes and research write-ups stay out of the tree
+# JVM diagnostics, local tools and OS metadata
+*.log
+*.log.[0-9]*
+*.hprof
+*.jfr
+__pycache__/
+*.py[co]
+.DS_Store
+Thumbs.db
+Desktop.ini
+/.pi/
+/.serena/
+
+# Local notes and research write-ups
 /docs/

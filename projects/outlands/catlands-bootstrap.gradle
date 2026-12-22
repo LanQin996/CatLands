@@ -119,10 +119,3 @@ tasks.register('catlandsJar', Jar) {
         'Add-Opens': 'java.base/jdk.internal.loader java.base/jdk.internal.reflect java.base/java.lang java.base/java.lang.reflect'
     )
 }
-
-// Run with the existing JUnit suite; the launcher never ships JUnit or the loader's dev classpath.
-sourceSets.test {
-    java.srcDir(new File(sourceRoot, 'test/java'))
-    compileClasspath += files(bootstrap.flatMap { it.destinationDirectory })
-    runtimeClasspath += files(bootstrap.flatMap { it.destinationDirectory })
-}

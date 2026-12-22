@@ -30,6 +30,8 @@ import java.util.stream.Collectors;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 
+import catserver.api.bukkit.event.ForgeEvent;
+import org.bukkit.Bukkit;
 import net.minecraftforge.fml.common.FMLLog;
 import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.ModContainer;
@@ -303,6 +305,8 @@ public class EventBus implements IEventExceptionHandler
     public boolean hasListeners(Class<? extends Event> eventType)
     {
         if (shutdown) return false;
+        // A Bukkit subscriber observes every event, including otherwise skipped capability events.
+        if (hasBukkitListeners()) return true;
 
         ListenerList list = probedLists.get(eventType);
         if (list == null)
@@ -321,9 +325,20 @@ public class EventBus implements IEventExceptionHandler
         return list.getListeners(busID).length > 0;
     }
 
+    private static boolean hasBukkitListeners()
+    {
+        return Bukkit.getServer() != null && ForgeEvent.getHandlerList().getRegisteredListeners().length != 0;
+    }
+
     public boolean post(Event event)
     {
         if (shutdown) return false;
+
+        // CatRoom dispatches the wrapper before Forge so both dispatcher paths see plugin cancellation.
+        if (hasBukkitListeners())
+        {
+            Bukkit.getPluginManager().callEvent(new ForgeEvent(event));
+        }
 
         ListenerList list = event.getListenerList();
         EventDispatcher dispatcher = list.getDispatcher(busID);

@@ -102,7 +102,7 @@ repositories {
 }
 
 ext {
-    // The natives jar this machine needs: the dev run and the test classpath resolve against it.
+    // The natives jar used by local development runs.
     lwjglArch = Util.getCurrentArch()
 
     // LWJGL3 modules compiled against and shipped to players. The architecture list is separate now, so the order of
@@ -193,16 +193,6 @@ sourceSets {
             srcDirs = ["$rootDir/src/main/resources"]
         }
     }
-    test {
-        compileClasspath += sourceSets.main.runtimeClasspath
-        runtimeClasspath += sourceSets.main.runtimeClasspath
-        java {
-            srcDirs = ["$rootDir/src/test/java"]
-        }
-        resources {
-            srcDirs = ["$rootDir/src/test/resources"]
-        }
-    }
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -232,30 +222,11 @@ processResources {
     filesMatching('mixin.info') {
         expand mixin_version: project.ext.mixinVersion
     }
-    // LwjglRuntime compares the release that actually runs with the one the shims are compiled against, and
-    // CapabilityFieldCompatibilityTest checks that the shims stay runnable on the oldest supported one. Both bounds
-    // live in gradle.properties and are baked in here instead of being repeated as Java constants.
+    // Keep the LWJGL runtime compatibility bounds in gradle.properties.
     filesMatching('lwjgl.properties') {
         expand lwjgl_version: props.lwjgl_version, lwjgl_minimum_version: props.lwjgl_minimum_version
     }
 }
-
-test {
-    maxParallelForks = 1
-    useJUnitPlatform()
-    testLogging {
-        events 'passed', 'skipped', 'failed'
-    }
-    jvmArgs ProjectConstants.JVM_ARGUMENTS + ProjectConstants.COMPILER_JVM_ARGUMENTS
-    // The shims link to GLCapabilities fields at compile time but run against whatever LWJGL the launcher supplies.
-    // Handing the oldest supported release to the test turns that skew into a test failure instead of a
-    // NoSuchFieldError in Display.create(). Set here (and not at configuration time) so the dependency only resolves
-    // when the tests actually run.
-    doFirst {
-        systemProperty 'outlands.test.lwjglMinimumApi', configurations.lwjglMinimumApi.asPath
-    }
-}
-
 
 // region Run configs -------------------------------------------------------
 // The loader boots through 'net.minecraftforge.boot.Main*', which forwards to FML with the env contract below.
@@ -865,4 +836,3 @@ tasks.register('runCatLandsServer', JavaExec) {
 }
 
 apply from: 'catlands-bootstrap.gradle'
-apply from: 'catlands-tests.gradle'

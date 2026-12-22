@@ -1,5 +1,16 @@
 pluginManagement {
     settings.apply from: new File(settingsDir, 'bootstrap/repositories.gradle')
+    // Resolve implementation modules through Nexus without probing nonexistent marker JARs.
+    resolutionStrategy.eachPlugin {
+        switch (requested.id.id) {
+            case 'top.outlands.forgedev':
+                useModule("top.outlands.forgedev:forgedev:${requested.version}")
+                break
+            case 'org.jetbrains.gradle.plugin.idea-ext':
+                useModule("gradle.plugin.org.jetbrains.gradle.plugin.idea-ext:gradle-idea-ext:${requested.version}")
+                break
+        }
+    }
     repositories {
         gradle.ext.catlandsRepository(delegate)
         maven {
@@ -15,7 +26,7 @@ pluginManagement {
     }
 }
 
-rootProject.name = 'Outlands'
+rootProject.name = 'CatLands'
 
 // MCP layer: decompile -> access transformers -> mcpcleanup -> rename, plus the patch application
 include ':mcpbase'

@@ -1,213 +1,73 @@
-# CatLands · Minecraft 1.12.2
+# CatLands
 
-**CatLands** is a dedicated hybrid server for Outlands 0.14.1, Forge 14.23.5.2864 and Bukkit/Spigot 1.12.2 plugins. The server runs on **64-bit Java 25**. No custom CatLands client is required. Players need a compatible Forge or Outlands client and the mods required by their server.
+**CatLands** 是基于 [Outlands](https://github.com/Project-Outlands/Outlands) 的 Minecraft 1.12.2 混合服务端，移植了 [CatRoom](https://github.com/NovaEngineering-Source/CatRoom) 的 Bukkit / Spigot 支持，让你在同一个世界里使用 Forge 模组和 Bukkit 插件。
 
-[中文使用与构建指南](README-zh.md) · [Bootstrap and cache](bootstrap/README.md) · [Acceptance tests](hybrid-tests/README.md) · [Alpha validation](hybrid-tests/VALIDATION.md) · [Origins and license review](CATLANDS-NOTICES.md)
+**Minecraft 1.12.2** · **Forge 14.23.5.2864** · **CraftBukkit `v1_12_R1`** · **Java 25**
 
-## Run a server
+## 项目特性
 
-Place the CatLands distribution Jar in a fresh folder and start it from that folder:
+- **模组与插件共存**：从 `mods/` 加载 Forge 模组，从 `plugins/` 加载 Bukkit / Spigot 插件。玩家无需安装专用的 CatLands 客户端，但仍需安装整合包要求的客户端模组。
+- **权限互通**：内置 Forge 与 Bukkit 权限桥，在线玩家的 Forge 权限查询可交给 Bukkit 权限插件处理。默认开启，可在 `catlands.yml` 中通过 `permissions.bridge-forge` 调整。
+- **单 JAR 启动**：首次运行自动下载原版服务端和依赖，后续启动校验 `libraries/` 中的文件，仅补齐缺失或损坏的文件。
+- **中文控制台**：显示下载进度、世界加载状态和插件启用数量。需要英文引导时，在 `-jar` 前加上 `-Dcatlands.lang=en`。
 
-~~~sh
+## 快速开服
+
+请使用 **64 位 Java 25**。启动器只接受 Java 25，不支持更高或更低的主版本。没有服务端 JAR 时，请先[从源码构建](#从源码构建)。
+
+将 `CatLands-1.12.2-*.jar` 放入独立目录，在该目录打开终端。以下以 `1.0.0-alpha.3` 为例，请按实际文件名和可用内存调整命令：
+
+```sh
+java -version
 java -Xms2G -Xmx6G -jar CatLands-1.12.2-1.0.0-alpha.3.jar nogui
-~~~
+```
 
-The bootstrap verifies downloads and installs the Minecraft server and libraries on first use. Read the [Minecraft EULA](https://aka.ms/MinecraftEULA); only if you agree, set **eula=true** in the generated file and restart. Put mods in **mods/** and plugins in **plugins/**. Use **catlands version**, **catlands status** and **stop** at the console. This is an alpha: test migrations against a copy of the entire server, never the only copy of a world.
+1. 首次启动需要联网。服务端生成 `eula.txt` 后会退出，这是正常流程。
+2. 阅读 [Minecraft EULA](https://aka.ms/MinecraftEULA)。如果同意，将 `eula=false` 改为 `eula=true`，保存后再次执行启动命令。
+3. 先不装模组和插件，等控制台显示 **[就绪] 已开放玩家连接**，输入 `stop` 保存并关服。
+4. 将模组放进 `mods/`，插件放进 `plugins/`，重新启动。若有插件未启用，输入 `plugins` 查看状态，并检查 `logs/latest.log`。
 
-The launcher shows file sizes, the actual HTTPS download URLs and verified progress on a cold start. A warm start prints just a cache summary. CatLands guidance defaults to Simplified Chinese; put **-Dcatlands.lang=en** before **-jar** to use English, or **-Dcatlands.logo=false** to hide the ASCII banner. Wait for **[Ready]** or **[就绪]** before connecting.
+> **迁移旧存档前请先备份。** 当前版本处于 Alpha 阶段，部分核心模组或直接调用 Minecraft 内部类（NMS）的插件可能不兼容。建议在完整的服务器副本上验证各维度、玩家背包和重启后的存档，再迁移正式服。
 
-Console colors are automatic. For ANSI-capable panels use **-Dcatlands.color=always** before **-jar** to force color; use **-Dcatlands.color=never** for plain output. File logs do not contain the theme’s ANSI sequences.
+### 常用命令
 
-## Build the dedicated distribution
+| 控制台命令 | 用途 |
+| --- | --- |
+| `catlands version` | 查看 CatLands、Minecraft、Outlands、Forge 和 Java 版本 |
+| `catlands status` | 查看在线人数、世界数、活跃 FML 组件数和插件启用情况，需 `catlands.command.status` 权限 |
+| `plugins` | 列出插件及启用状态 |
+| `stop` | 保存世界并关闭服务端 |
 
-~~~sh
+在游戏内执行命令时加上 `/`，例如 `/catlands status`。
+
+## 从源码构建
+
+安装 Git 和 **JDK 25**，克隆仓库后进入项目根目录。使用仓库自带的 Gradle Wrapper，无需另装 Gradle。使用 IntelliJ IDEA 时，将 Project SDK 和 Gradle JVM 都设为 JDK 25。
+
+Windows：
+
+```bat
+.\gradlew.bat setup
+.\gradlew.bat :outlands:catlandsJar
+```
+
+Linux / macOS：
+
+```sh
 ./gradlew setup
-./gradlew build :outlands:checkPatches :outlands:catlandsJar :outlands:hybridFixtures
-~~~
-
-On Windows use **gradlew.bat**. The runnable distribution is **projects/outlands/build/libs/CatLands-1.12.2-1.0.0-alpha.3.jar**, not the upstream installer or universal loader. Use **:outlands:runCatLandsServer** for a mapped development server. The version in **src/main/resources/META-INF/catlands.properties** is separate from the Outlands version used during the mod handshake.
-
----
-
-## Upstream reference: Outlands
-
-The following notes document the original loader, including its independent versioning and release automation. They are not CatLands distribution instructions.
-
-A 1.12.2 mod loader. It replaces the old ForgeGradle based build with a self contained one: the MCP pipeline
-(decompile, access transformers, cleanup, rename), the patch set, the loader sources, the binary patches, the
-installer and the launcher pack are all produced from this repository.
-
-`README-zh.md` is the Chinese version of this file.
-
-## Requirements
-
-* JDK 25 (`java -version`)
-* Nothing else: the Gradle wrapper downloads Gradle itself, and the patch/decompile tooling comes from maven
-
-## Building
-
-```
-./gradlew setup      # decompile + patch Minecraft (only needed once, and after patch changes)
-./gradlew build      # compile the loader, reobfuscate, generate binary patches, package
+./gradlew :outlands:catlandsJar
 ```
 
-Artifacts land in `projects/outlands/build/libs/`:
+开服使用 `projects/outlands/build/libs/CatLands-1.12.2-<版本号>.jar`，版本号来自 [catlands.properties](src/main/resources/META-INF/catlands.properties)。同目录下的 Outlands `universal` 包不是独立启动器。
 
-| File | What it is |
-|---|---|
-| `outlands-<version>.jar` | the loader ("universal") jar |
-| `outlands-<version>-installer.jar` | Forge's installer program (GUI + `--installClient`/`--installServer`) carrying our `install_profile.json`, `version.json` and the universal jar |
-| `outlands-<version>-sources.jar` | loader sources (what userdev consumers inject) |
-| `outlands-<version>-userdev.jar` | userdev artifact for mod development setups |
-| `outlands-<version>-srg.jar` | reobfuscated classes (consumed by userdev tooling) |
-| `outlands-<version>.zip` / `outlands-<version>-local.zip` | MultiMC/Prism instance pack (`-local` carries the jar itself) |
+## 开发提示
 
-`-Prelease` builds the launcher pack against the published maven URL instead of pointing at the local jar.
+- **修改加载器、插件兼容层或启动器**：直接编辑 [src/main/](src/main/) 或 [bootstrap/](bootstrap/)，无需生成 Minecraft 补丁。
+- **修改 Minecraft 原版逻辑**：运行 `setup` 后，对照 `projects/mcpbase/minecraft/`，在 `projects/mcpbase/patched/` 中修改。先运行 `:mcpbase:makePatches`，再运行 `:outlands:checkPatches`。提交 [patches/minecraft/](patches/minecraft/) 中的补丁。**生成补丁前不要运行 `clean`**，否则这两个目录及尚未保存为补丁的改动都会被删除。
+- **启动开发服**：运行 `:outlands:runCatLandsServer`，默认工作目录为 `projects/outlands/run/`。可用 `-PcatlandsRunDir=run-dev` 将其改为仓库根目录下的 `run-dev/`。
 
-### Commit messages
+## 致谢与许可
 
-Subjects are checked against `cliff.toml` before a commit is created: `type(scope): description`, with the types the
-changelog groups or skips. The rules live in `.githooks/`, and `./gradlew installGitHooks` points `core.hooksPath` at
-them - IntelliJ runs it as part of every Gradle sync, so opening the project is enough. CI checks the same rules for
-what the hook cannot see (a `--no-verify` commit, and the PR title that GitHub turns into the squash message).
+感谢 [Outlands](https://github.com/Project-Outlands/Outlands) 提供加载器和构建基础，感谢 [CatRoom](https://github.com/NovaEngineering-Source/CatRoom) 与 [CatServer](https://github.com/Luohuayu/CatServer) 的混合服务端实现。
 
-### Version
-
-Outlands uses SemVer: `X.Y.Z`. The first SemVer release is `0.13.0`.
-
-* Git tags use a `v` prefix: `v0.13.0`.
-* Maven coordinates and R2 metadata use the plain version: `0.13.0`.
-* `main` releases new major/minor versions only.
-* Stable `X.Y.0` releases create a `release/X.Y` maintenance branch.
-* Maintenance branches release patch versions only.
-* Prereleases use `alpha.N`, `beta.N` or `rc.N` and never create a maintenance branch.
-
-Local builds use the nearest reachable `vX.Y.Z` tag and append `-local`, for example `0.13.0-local`. Before the first
-SemVer tag exists the fallback is `0.13.0-local`. CI passes the exact release version with
-`-PreleaseVersion=<version>`; publishing a `-local` version is rejected.
-
-During `0.x`, a minor release may contain incompatible changes. Patch releases are reserved for crashes,
-unplayable states and security fixes.
-
-## Dev runs
-
-```
-./gradlew runOutlandsClient
-./gradlew runOutlandsServer
-```
-
-Both run out of `projects/outlands/run/`. The classpath is the project's runtime classpath (the mcp config's
-libraries plus its `extra` jar for the resources inside the client jar), and FML is booted directly through
-`net.minecraftforge.boot.MainClient` - no launcher sits in between, so nothing would fetch the vanilla assets.
-`runOutlandsClient` downloads them first: the asset index and its 1305 objects (sounds, the 105 languages besides
-`en_us`, the realms icons) go into `$GRADLE_USER_HOME/caches/outlands/assets`. It is a cache - fetched once, reused
-afterwards, untouched by `clean` - and only the client run depends on it.
-
-| Property | Meaning |
-|---|---|
-| `-PassetDirectory=<dir>` | Use an existing assets directory (a launcher's, for example) instead of downloading |
-| `-PassetsRepo=<url>` | Object host, defaults to `https://resources.download.minecraft.net/` |
-| `-PassetsConnections=<n>` | Parallel downloads, default 8 |
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `projects/mcpbase` | MCP layer: decompile, access transformers, mcpcleanup, patch application. Generates the two source trees below `projects/mcpbase/minecraft` and `.../patched` |
-| `projects/outlands` | loader sources (compiled against the patched Minecraft), reobf, binary patches, packaging, userdev, installer, launcher pack |
-| `patches/minecraft` | the patched Minecraft sources, as git-applyable patches |
-| `templates` | `LoaderVersion.java`, filled in with the current version at build time |
-| `buildSrc` | the build plugins/tasks (`top.outlands.gradle.*`) |
-| `legacy/fg6` | the previous ForgeGradle 6 build scripts, kept for reference only |
-
-Published coordinates for mod developers: `top.outlands:outlands:<version>` (plus the `userdev`, `installer`,
-`sources`, `srg`, `dev-sources`, `devenv` and `mmc` classifiers), from `https://maven.outlands.top/releases`.
-The `mmc` classifier is the launcher pack (`outlands-<version>-mmc.zip`), i.e. the same zip a release attaches.
-
-## Maintaining patches
-
-Minecraft sources are modified through `patches/minecraft/**.java.patch`. They are plain unified diffs with
-`before/` + `after/` prefixes and full hunk headers, so `git apply -p2`, `patch -p2` and IDE tooling all understand
-them.
-
-* `./gradlew :outlands:checkPatches` verifies that every patch still applies
-* `:mcpbase:makePatches` regenerates the patch set from `projects/mcpbase/patched`
-
-The unpatched base is materialized next to the patched tree, both MCP named, both generated (gitignored) and both
-removed by `:mcpbase:clean`:
-
-| Path | Contents |
-|---|---|
-| `projects/mcpbase/minecraft` | the base, no patches applied (`:mcpbase:extractBase`) |
-| `projects/mcpbase/patched` | `patches/minecraft` applied (`:mcpbase:applyPatches`) |
-
-So a patch can be read as a diff without any tooling: `diff -ru projects/mcpbase/minecraft projects/mcpbase/patched`,
-or the two directories can be compared side by side in an IDE. `:outlands` compiles the patched tree directly.
-
-The base tree is registered as a source set of `:mcpbase` so IDEs index it (`compileMinecraftJava` is disabled -
-nothing compiles it, `:outlands` already compiles the patched tree); that is also what gives its imports a
-classpath to resolve against.
-
-## Releasing (maintainers)
-
-> Local builds resolve `mavenLocal()` before anything else, CI does not. Anything this build takes from the
-> `top.outlands` fork (the ForgeDev plugin, the mavenizer, ...) has to be published to `maven.outlands.top`, or the
-> release build will fail where a local one succeeds. `--init-script` with `mavenLocal` removed is a good way to
-> reproduce CI locally.
-
-Releases are created only through the **Release** workflow's **Workflow Dispatch** UI. Users need repository
-`Write` permission or higher. There is no local `release` task and pushing a tag does not publish anything.
-
-### Inputs
-
-| Input | Meaning |
-|---|---|
-| `target_branch` | `main` or an existing `release/X.Y` branch |
-| `release_type` | `major`, `minor`, `patch` or `prerelease` |
-| `prerelease_stage` | `alpha`, `beta` or `rc` when `release_type=prerelease` |
-| `prerelease_base` | `major` or `minor` when `release_type=prerelease` |
-| `dry_run` | Validate and print the plan without building or publishing; defaults to `true` |
-| `resume_version` | Continue an incomplete release, for example `0.13.1` |
-
-The workflow runs from `main`, resolves `target_branch` to an exact commit, validates the version and sequence,
-builds that commit, publishes Maven, creates the annotated tag, uploads R2 metadata and creates the GitHub Release.
-Tags are never moved or deleted automatically.
-
-### Branch policy
-
-* `main`: `major` and `minor` stable releases, plus prereleases for the upcoming major/minor.
-* `release/X.Y`: patch releases for that exact `X.Y` line only.
-* A stable `X.Y.0` release creates `release/X.Y` at the tag commit.
-* Prereleases and patch releases never create a branch.
-* Official maintenance actively targets the newest stable line. Older lines remain open for community PRs.
-
-Before a new main-line stable release, CI rejects the release if any maintenance-branch fixes are missing from
-`main`. Maintenance releases also open a forward-port PR automatically; all forward-port PRs require human review.
-
-### Changelog and update metadata
-
-Release notes are generated entirely by [git-cliff](https://git-cliff.org) from conventional commits. The same
-Markdown is used for the GitHub Release body and the versioned R2 object:
-
-```text
-https://updates.arcseekers.com/changelog/<version>.md
-```
-
-The existing `CHANGELOG.md` is frozen as a historical snapshot and is no longer updated by CI. Update-checker and
-channel metadata are generated in CI and uploaded to R2; they are not stored in this repository.
-
-### CI secrets and variables
-
-* `OUTLANDS_MAVEN_TOKEN` — Maven publishing token. The user name `fg` is not secret.
-* `MDK_DISPATCH_TOKEN` — fine-grained PAT for `Project-Outlands/MDK-Unimined`; used by the final release step.
-* `AWS_ACCESS_KEY_ID` — R2 S3 access key.
-* `AWS_SECRET_ACCESS_KEY` — R2 S3 secret key.
-* `AWS_ENDPOINT_URL` — R2 S3 endpoint URL.
-
-The R2 bucket is `outlands-manifest`.
-
-### Resuming a failed release
-
-If a release fails after Maven publication or tag creation, rerun the same workflow with `resume_version` set to
-the plain SemVer version. The workflow is idempotent: existing artifacts and tags are verified rather than moved,
-and completed steps are skipped. Never delete a tag to retry a release.
+仓库保留了上游的 [LGPL 2.1 许可文本](LICENSE)。各组件的授权请参阅对应源码声明及 [licenses/](licenses/) 目录。

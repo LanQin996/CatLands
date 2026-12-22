@@ -1,2 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<Configuration><Appenders><Console name="stderr" target="SYSTEM_ERR"><PatternLayout pattern="%level %msg%n"/></Console></Appenders><Loggers><Root level="warn"><AppenderRef ref="stderr"/></Root></Loggers></Configuration>

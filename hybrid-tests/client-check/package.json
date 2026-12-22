@@ -1,6 +1,0 @@
-{
-  "name": "catlands-local-protocol-check",
-  "private": true,
-  "version": "1.0.0",
-  "dependencies": { "minecraft-protocol": "1.68.0" }
-}
