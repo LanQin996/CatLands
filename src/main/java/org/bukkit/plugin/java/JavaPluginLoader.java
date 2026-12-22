@@ -7,6 +7,7 @@ import org.bukkit.Warning;
 import org.bukkit.Warning.WarningState;
 import org.bukkit.configuration.serialization.ConfigurationSerializable;
 import org.bukkit.configuration.serialization.ConfigurationSerialization;
+import org.bukkit.craftbukkit.v1_12_R1.CraftServer;
 import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -311,11 +312,14 @@ public final class JavaPluginLoader implements PluginLoader {
                 jPlugin.setEnabled(true);
             } catch (Throwable ex) {
                 server.getLogger().log(Level.SEVERE, "Error occurred while enabling " + plugin.getDescription().getFullName() + " (Is it up to date?)", ex);
+                // onEnable runs with enabled=true and can already have registered listeners and tasks.
+                server.getPluginManager().disablePlugin(plugin);
+                return;
             }
 
-            // Perhaps abort here, rather than continue going, but as it stands,
-            // an abort is not possible the way it's currently written
-            server.getPluginManager().callEvent(new PluginEnableEvent(plugin));
+            if (plugin.isEnabled()) {
+                server.getPluginManager().callEvent(new PluginEnableEvent(plugin));
+            }
         }
     }
 
@@ -346,7 +350,7 @@ public final class JavaPluginLoader implements PluginLoader {
                 for (String name : names) {
                     removeClass(name);
                 }
-                if (net.minecraft.server.MinecraftServer.getServerInst().isServerStopping()) return; // CatServer - Prevent shutdown hooks error
+                if (server instanceof CraftServer craft && craft.getServer().isServerStopping()) return; // CatServer - Prevent shutdown hooks error
                 // Paper start - close Class Loader on disable
                 try {
                     loader.close();

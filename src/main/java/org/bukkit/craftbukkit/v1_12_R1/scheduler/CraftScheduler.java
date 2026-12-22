@@ -148,9 +148,8 @@ public class CraftScheduler implements BukkitScheduler {
 
     public BukkitTask runTaskTimer(Plugin plugin, Runnable runnable, long delay, long period) {
         validate(plugin, runnable);
-        if (delay < 0L) {
-            delay = 0;
-        }
+        // The heartbeat drains new submissions after each callback. Never run a resubmitted task in the same tick.
+        delay = Math.max(1L, delay);
         if (period == CraftTask.ERROR) {
             period = 1L;
         } else if (period < CraftTask.NO_REPEATING) {
