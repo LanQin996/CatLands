@@ -27,6 +27,7 @@ def fixture = { String unit, String name, String folder ->
             include 'org/catlands/fixtures/**'
         }
         if (folder == 'plugins') from(file("${fixtures}/${unit}/plugin.yml"))
+        if (unit == 'mod') from(file("${fixtures}/mod/resources")) { include 'assets/catlandstest/**' }
     }
 }
 
