@@ -25,8 +25,11 @@ import org.apache.logging.log4j.Logger;
 public final class TestMod {
     static final String ID = "catlandstest";
     static final int DIMENSION = 72;
-    private static final Logger LOG = LogManager.getLogger(ID);
+    static final int[] DIMENSIONS = {0, -1, 1, DIMENSION};
+    static final Logger LOG = LogManager.getLogger(ID);
     private static Item token;
+    private WorldCapabilityProbe capabilities;
+    private WorldLoadProbe worldLoad;
 
     @SubscribeEvent
     public static void registerItems(RegistryEvent.Register<Item> event) {
@@ -46,6 +49,8 @@ public final class TestMod {
             throw new IllegalStateException("CLTEST FAIL mod.dimension: dimension 72 already in use");
         }
         DimensionManager.registerDimension(DIMENSION, DimensionManager.getProviderType(0));
+        if (Boolean.getBoolean("catlands.fixture.capabilities")) capabilities = new WorldCapabilityProbe();
+        if (Boolean.getBoolean("catlands.fixture.worldLoad")) worldLoad = new WorldLoadProbe();
     }
 
     @Mod.EventHandler
@@ -58,8 +63,10 @@ public final class TestMod {
     public void started(FMLServerStartedEvent event) {
         if (Loader.isModLoaded("biomesoplenty")) LOG.info("CLTEST PASS sample.bop");
         verify("mod.item", token != null && ForgeRegistries.ITEMS.getValue(new ResourceLocation(ID, "token")) == token);
-        for (int dim : new int[] {0, -1, 1, DIMENSION}) {
+        for (int dim : DIMENSIONS) {
             verify("mod.world." + dim, DimensionManager.getWorld(dim) != null);
+            if (capabilities != null) capabilities.check(dim, DimensionManager.getWorld(dim));
+            if (worldLoad != null) worldLoad.check(dim);
         }
         GameProfile probe = new GameProfile(UUID.fromString("c7c10d27-6bfc-4d48-9e91-ca8e881dbac4"), "CatLandsProbe");
         verify("mod.permissions", PermissionAPI.hasPermission(probe, ID + ".public", null)
@@ -68,6 +75,8 @@ public final class TestMod {
 
     @Mod.EventHandler
     public void stopped(FMLServerStoppedEvent event) {
+        if (capabilities != null) capabilities.checkSaved();
+        if (worldLoad != null) worldLoad.checkStopped();
         LOG.info("CLTEST PASS mod.stopped");
     }
 

@@ -1,7 +1,10 @@
 package org.catlands.fixtures.nms;
 
 import com.mojang.authlib.GameProfile;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 import net.minecraft.server.v1_12_R1.ItemStack;
@@ -9,10 +12,16 @@ import net.minecraft.server.v1_12_R1.NBTTagCompound;
 import net.minecraftforge.server.permission.PermissionAPI;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.craftbukkit.v1_12_R1.inventory.CraftItemStack;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.event.world.WorldInitEvent;
+import org.bukkit.event.world.WorldLoadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** Compiled against versioned Spigot descriptors, not the loader's runtime names. */
@@ -22,6 +31,11 @@ public final class NmsPlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         try {
+            if (Boolean.getBoolean("catlands.fixture.worldLoad")) {
+                WorldLoadProbe probe = new WorldLoadProbe();
+                Bukkit.getPluginManager().registerEvents(probe, this);
+                Bukkit.getScheduler().runTaskLater(this, probe::check, 5L);
+            }
             NBTTagCompound tag = new NBTTagCompound();
             tag.setString("probe", "direct");
             verify("nms.direct", "direct".equals(tag.getString("probe")));
@@ -38,6 +52,47 @@ public final class NmsPlugin extends JavaPlugin {
             verify("nms.startup", Bukkit.getWorlds().isEmpty());
         } catch (ReflectiveOperationException | LinkageError | RuntimeException ex) {
             getLogger().log(Level.SEVERE, "CLTEST FAIL nms.startup", ex);
+        }
+    }
+
+    @SuppressWarnings("deprecation") // Environment.getId() exposes the Forge dimension ID in this bridge.
+    private final class WorldLoadProbe implements Listener {
+        private final Map<Integer, World> initialized = new HashMap<>();
+        private final Map<Integer, World> loaded = new HashMap<>();
+        private final Set<Integer> invalid = new HashSet<>();
+
+        @EventHandler
+        public void init(WorldInitEvent event) {
+            World world = event.getWorld();
+            int id = world.getEnvironment().getId();
+            if (initialized.putIfAbsent(id, world) != null) invalid.add(id);
+            if (id != 0) return;
+
+            // A lookup may return an already loaded world, but must not initialize one itself.
+            int count = Bukkit.getWorlds().size();
+            World beforeInit = initialized.get(72);
+            World beforeLoad = loaded.get(72);
+            World result = Bukkit.getWorld("DIM72");
+            verify("worldload.passive", (result == null || result == beforeLoad)
+                    && beforeInit == initialized.get(72) && beforeLoad == loaded.get(72)
+                    && Bukkit.getWorlds().size() == count);
+        }
+
+        @EventHandler
+        public void load(WorldLoadEvent event) {
+            World world = event.getWorld();
+            int id = world.getEnvironment().getId();
+            if (loaded.putIfAbsent(id, world) != null || initialized.get(id) != world) invalid.add(id);
+        }
+
+        void check() {
+            HandlerList.unregisterAll(this);
+            for (int id : new int[] {0, -1, 1, 72}) {
+                World world = loaded.get(id);
+                verify("worldload.bukkit." + id, !invalid.contains(id) && world != null
+                        && (id != 72 || "DIM72".equals(world.getName()))
+                        && world == initialized.get(id) && world == Bukkit.getWorld(world.getUID()));
+            }
         }
     }
 

@@ -62,6 +62,21 @@ java -Dcatlands.fixture.registry=true -Dcatlands.fixture.regressions=true -jar C
 .\gradlew.bat :outlands:checkHybridCompatibility -PhybridLog=E:/test/catlands/logs/latest.log -PrequireRegistryChecks=true -PrequireRegressionChecks=true -PrequireStop=true
 ```
 
+### 启动期世界热加载（mixed）
+
+在三个测试 Jar 组成的独立空服上加 `-Dcatlands.fixture.worldLoad=true`，验收加 `-PrequireWorldLoad=true`。主世界初始化期间，插件查询 DIM72 不应主动载入它；随后 TestMod 连续两次请求加载 72 号维度，应返回同一实例。等待至少 5 个 tick 后正常 `stop`，验证四个世界的初始化、加载、保存、卸载事件和对象一致性。不要在这项计数测试中手动卸载世界。
+
+### 四维度能力存档回归（mod 或 mixed）
+
+使用 TestMod 和全新测试世界。首次启动在 0、-1、1、72 四个维度写入独立标记；等到服务器就绪后输入 `stop`。**先保存或验收本轮日志，再用同一存档重启**。次轮检查每个世界的能力只挂载一次，且读回的是从磁盘恢复的原值。
+
+```bat
+java -Dcatlands.fixture.capabilities=true -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
+java -Dcatlands.fixture.capabilities=true -Dcatlands.fixture.restoreCapabilities=true -jar CatLands-1.12.2-1.0.0-alpha.1.jar nogui
+```
+
+按实际组合给 `checkHybridCompatibility` 指定 `-PhybridScenario=mod` 或 `mixed`。首轮加 `-PrequireCapabilities=true`，次轮加 `-PrequireRestoredCapabilities=true`，两者都要求完整的关服保存记录。
+
 ## 玩家验证（仅 mixed）
 
 分别用 Outlands 0.14.1 和 Forge 14.23.5.2864 客户端各做一次；客户端安装同版 TestMod 和服务端要求的内容 Mod，不安装 Bukkit 插件。使用专用测试账号，给它夹具权限 `catlandstest.control` 和 `catlandstest.item`（默认 OP）。

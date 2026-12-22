@@ -42,7 +42,7 @@ tasks.register('hybridFixtures') {
 // JavaExec starts a separate JVM. Do not forward unrelated Gradle properties to the game.
 tasks.withType(JavaExec).configureEach {
     if (name == 'runCatLandsServer') {
-        ['interactions', 'registry', 'regressions'].each { probe ->
+        ['interactions', 'registry', 'regressions', 'capabilities', 'restoreCapabilities', 'worldLoad'].each { probe ->
             def key = 'catlands.fixture.' + probe
             if (providers.systemProperty(key).getOrElse('false') == 'true') systemProperty key, 'true'
         }
@@ -61,6 +61,9 @@ tasks.register('checkHybridCompatibility') {
     def interactions = providers.gradleProperty('requireInteractions')
     def registry = providers.gradleProperty('requireRegistryChecks')
     def regressions = providers.gradleProperty('requireRegressionChecks')
+    def capabilities = providers.gradleProperty('requireCapabilities')
+    def restoredCapabilities = providers.gradleProperty('requireRestoredCapabilities')
+    def worldLoad = providers.gradleProperty('requireWorldLoad')
     def stop = providers.gradleProperty('requireStop')
     doLast {
         def scenario = mode.get()
@@ -68,7 +71,7 @@ tasks.register('checkHybridCompatibility') {
             throw new GradleException('hybridScenario must be empty, mod, plugins or mixed')
         }
         def enabled = { flag -> flag.isPresent() && flag.get() != 'false' }
-        if ([players, restored, samples, interactions, registry, regressions].any(enabled) && scenario != 'mixed') {
+        if ([players, restored, samples, interactions, registry, regressions, worldLoad].any(enabled) && scenario != 'mixed') {
             throw new GradleException('Player, interaction and third-party checks require hybridScenario=mixed')
         }
         if (!log.get().isFile()) {
@@ -77,6 +80,10 @@ tasks.register('checkHybridCompatibility') {
         def expected = ['server.start', 'server.brand', 'server.ready'] as Set
         def mod = scenario in ['mod', 'mixed']
         def plugins = scenario in ['plugins', 'mixed']
+        boolean checkCapabilities = enabled(capabilities) || enabled(restoredCapabilities)
+        if (checkCapabilities && !mod) {
+            throw new GradleException('Capability checks require hybridScenario=mod or mixed')
+        }
         if (mod) expected.addAll(['mod.item', 'mod.permissions'])
         if (plugins) expected.addAll(['plugin.load', 'plugin.postworld', 'plugin.tick', 'plugin.command',
                                      'plugin.inventory', 'nms.direct', 'nms.reflection', 'nms.nbt', 'nms.startup'])
@@ -92,12 +99,23 @@ tasks.register('checkHybridCompatibility') {
         if (enabled(players)) expected.addAll(['player.join', 'player.break', 'player.place', 'player.damage',
                                               'player.permission.allow', 'player.permission.deny'])
         if (enabled(restored)) expected.addAll(['player.join', 'player.restored'])
+        if (enabled(worldLoad)) expected.addAll(['worldload.passive', 'worldload.cold', 'worldload.repeat'])
         [0, -1, 1, 72].each { id ->
             if (mod) expected.add('mod.world.' + id)
+            if (checkCapabilities) {
+                expected.add('mod.capability.attach.' + id)
+                expected.add('mod.capability.save.' + id)
+                if (enabled(restoredCapabilities)) expected.add('mod.capability.restore.' + id)
+            }
             if (mod && plugins) expected.add('hybrid.world.' + id)
+            if (enabled(worldLoad)) {
+                expected.add('worldload.forge.' + id)
+                expected.add('worldload.bukkit.' + id)
+                expected.add('worldload.shutdown.' + id)
+            }
             if (enabled(players)) expected.add('player.world.' + id)
         }
-        if (enabled(stop)) {
+        if (enabled(stop) || checkCapabilities || enabled(worldLoad)) {
             expected.addAll(['server.stopping', 'server.saving', 'server.unloaded'])
             if (mod) expected.add('mod.stopped')
             if (plugins) expected.addAll(['plugin.stopped', 'nms.stopped'])
